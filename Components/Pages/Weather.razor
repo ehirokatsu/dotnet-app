@@ -7,6 +7,7 @@
 
 <p>This component demonstrates showing data.</p>
 
+@* データ作成前は読込中、作成後は天気一覧を表示する。 *@
 @if (forecasts == null)
 {
     <p><em>Loading...</em></p>
@@ -23,6 +24,7 @@ else
             </tr>
         </thead>
         <tbody>
+            @* forecast：天気一覧に表示する架空の予報1件。 *@
             @foreach (var forecast in forecasts)
             {
                 <tr>
@@ -37,14 +39,20 @@ else
 }
 
 @code {
+    /// <summary>画面に表示する架空の天気予報一覧。作成前はnull。</summary>
     private WeatherForecast[]? forecasts;
 
+    /// <summary>ストリーミング表示のサンプルとして、待機後に5日分の架空の天気を作成する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。外部の天気APIは呼び出さない。</remarks>
     protected override async Task OnInitializedAsync()
     {
-        // Simulate asynchronous loading to demonstrate streaming rendering
+        // ストリーミング表示を確認できるよう、非同期の読み込み待ちを模擬する。
         await Task.Delay(500);
 
+        // startDate：サンプル予報の日付を計算する基準日。
         var startDate = DateOnly.FromDateTime(DateTime.Now);
+        // summaries：サンプル天気の説明をランダムに選ぶための候補。
         var summaries = new[] { "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching" };
         forecasts = Enumerable.Range(1, 5).Select(index => new WeatherForecast
         {
@@ -54,11 +62,16 @@ else
         }).ToArray();
     }
 
+    /// <summary>サンプル天気の日時・気温・説明を保持する。</summary>
     private class WeatherForecast
     {
+        /// <summary>予報の対象日。</summary>
         public DateOnly Date { get; set; }
+        /// <summary>摂氏で表したサンプル気温。</summary>
         public int TemperatureC { get; set; }
+        /// <summary>サンプル天気の説明。</summary>
         public string? Summary { get; set; }
+        /// <summary>摂氏から換算して表示する華氏の気温。</summary>
         public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
     }
 }

@@ -23,12 +23,14 @@
     </div>
 </div>
 
+@* エラーがある場合だけ案内を表示する。 *@
 @if (!string.IsNullOrWhiteSpace(pageError))
 {
     <div class="alert alert-danger" role="alert">@pageError</div>
 }
 
 <div class="chat-panel mb-3">
+    @* 履歴読込中・新規会話・既存メッセージを状態に応じて表示する。 *@
     @if (isLoadingConversation)
     {
         <div class="text-center text-body-secondary py-5">履歴を読み込み中...</div>
@@ -39,11 +41,13 @@
     }
     else
     {
+        @* message：表示対象の発言1件。 *@
         @foreach (var message in messages)
         {
             <div class="chat-row @(message.Role == "user" ? "chat-row-user" : "chat-row-model")">
                 <div class="chat-bubble @(message.Role == "user" ? "chat-bubble-user" : "chat-bubble-model")">
                     <div class="chat-role">@(message.Role == "user" ? "あなた" : "Gemini")</div>
+                    @* 添付がある発言だけファイル名を表示する。 *@
                     @if (message.Attachment is not null)
                     {
                         <div class="chat-attachment">📎 @message.Attachment.FileName</div>
@@ -66,6 +70,7 @@
             <InputFile class="form-control" OnChange="SelectFileAsync"
                        accept=".pdf,.png,.jpg,.jpeg,.txt,.csv,.md" disabled="@isSending" />
             <div class="form-text">PDF・PNG・JPEG・TXT・CSV・Markdown、1ファイル10MBまで。評価用データのみ使用してください。</div>
+            @* 送信前に選択中の添付と解除ボタンを表示する。 *@
             @if (selectedAttachment is not null)
             {
                 <div class="selected-file mt-2">
@@ -77,6 +82,7 @@
         </div>
         <button class="btn btn-primary mt-3" @onclick="SendAsync"
                 disabled="@(isSending || isLoadingConversation)">
+            @* 送信中は待機表示に切り替える。 *@
             @if (isSending)
             {
                 <span class="spinner-border spinner-border-sm me-1" role="status"></span>
@@ -90,6 +96,7 @@
     </div>
 </div>
 
+@* 直近の入力・出力トークン数が両方ある場合だけ表示する。 *@
 @if (lastInputTokens.HasValue && lastOutputTokens.HasValue)
 {
     <div class="text-body-secondary small mt-2">
@@ -98,40 +105,61 @@
 }
 
 @code {
+    /// <summary>URLから受け取る会話ID。新規チャットではnull。</summary>
     [Parameter] public Guid? ConversationId { get; set; }
 
+    /// <summary>会話に属する発言を順に保持する一覧。</summary>
     private readonly List<GeminiMessage> messages = [];
+    /// <summary>入力欄にバインドされた、送信前の質問・メッセージ。</summary>
     private string userMessage = "";
+    /// <summary>Geminiチャット画面に表示する入力・読込・送信・保存のエラー。</summary>
     private string? pageError;
+    /// <summary>直近の回答生成で使ったGeminiモデル名。</summary>
     private string? lastModelId;
+    /// <summary>直近の回答生成で使用した入力トークン数。</summary>
     private int? lastInputTokens;
+    /// <summary>直近の回答生成で使用した出力トークン数。</summary>
     private int? lastOutputTokens;
+    /// <summary>Geminiへの送信からDB保存までの処理が実行中か。</summary>
     private bool isSending;
+    /// <summary>URLで指定された会話履歴を読み込んでいるか。</summary>
     private bool isLoadingConversation;
+    /// <summary>最後に読込を開始した会話ID。不要な再読込を防ぐ。</summary>
     private Guid? loadedConversationId;
+    /// <summary>次の質問に添付するため選択・読込済みのファイル。</summary>
     private GeminiAttachment? selectedAttachment;
 
+    /// <summary>URLの会話IDが変わったとき、表示を初期化して該当履歴を読み込む。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。新規会話の場合はDBから履歴を取得しない。</remarks>
     protected override async Task OnParametersSetAsync()
     {
+        // 同じ会話の再描画では履歴を再取得しない。
         if (ConversationId == loadedConversationId) return;
         loadedConversationId = ConversationId;
         messages.Clear();
         pageError = null;
         lastInputTokens = null;
         lastOutputTokens = null;
+        // 新規チャットでは空の表示のまま終了する。
         if (!ConversationId.HasValue) return;
 
         isLoadingConversation = true;
         try
         {
+            // 指定された会話が残っていることを確認し、その発言と添付を表示用一覧へ読み込む。
+            // conversation：URLで指定されたIDの会話ヘッダー。存在しなければnull。
             var conversation = await ConversationDao.GetConversationAsync(ConversationId.Value);
+            // 会話が存在しないか期限切れなら、取得を打ち切って案内する。
             if (conversation is null)
             {
                 pageError = "指定した会話は見つからないか、保存期間を過ぎて削除されています。";
                 return;
             }
+            // 保存されている発言と添付を時系列の表示一覧へ追加する。
             messages.AddRange(await ConversationDao.GetMessagesAsync(ConversationId.Value));
         }
+        // 会話情報や発言の読込中に例外が発生した場合は、履歴読込失敗の案内を表示する。
         catch (Exception)
         {
             pageError = "会話履歴を読み込めませんでした。データベース接続を確認してください。";
@@ -142,13 +170,21 @@
         }
     }
 
+    /// <summary>履歴と添付をGeminiへ送り、成功した質問と回答をDBへ保存する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。既存会話は追記し、新規会話は作成後に専用URLへ移動する。</remarks>
     private async Task SendAsync()
     {
+        // 生成や保存の処理中は二重送信を防ぐ。
         if (isSending) return;
 
+        // 添付だけを選択した場合は、既定の解析依頼を本文にする。
+        // messageText：添付だけの場合の既定文も補った、送信前の質問本文。
         var messageText = string.IsNullOrWhiteSpace(userMessage) && selectedAttachment is not null
             ? "このファイルを解析してください。"
             : userMessage;
+        // 入力不備がある場合はGeminiへ送信しない。
+        // validationError：共通の質問検証で見つかった入力不備の案内文。
         if (ChatInputPolicy.Validate(messageText) is { } validationError)
         {
             pageError = validationError;
@@ -157,7 +193,9 @@
 
         isSending = true;
         pageError = null;
+        // question：文書検索または回答生成へ送る質問文。
         var question = messageText.Trim();
+        // turns：過去の発言と今回の質問・添付を並べた、API送信用の会話履歴。
         var turns = messages
             .Select(message => new GeminiChatTurn(message.Role, message.Content, message.Attachment))
             .Append(new GeminiChatTurn("user", question, selectedAttachment))
@@ -165,13 +203,18 @@
 
         try
         {
+            // 会話履歴付きでGeminiへ質問し、成功した質問と回答を保存して画面を更新する。
+            // result：サービスの処理結果。成功データや失敗理由を画面へ反映する。
+            // 会話履歴と今回の質問をまとめて送り、回答生成の結果を受け取る。
             var result = await GeminiChatService.SendAsync(turns);
+            // 回答の取得に失敗した場合は履歴へ保存しない。
             if (!result.IsSuccess)
             {
                 pageError = result.ErrorMessage;
                 return;
             }
 
+            // 既存会話なら質問と回答を追記し、新規会話なら新たに作成する。
             if (ConversationId.HasValue)
             {
                 await ConversationDao.AppendExchangeAsync(
@@ -180,22 +223,27 @@
                     ConversationId.Value, "user", question, selectedAttachment));
                 messages.Add(CreateDisplayMessage(ConversationId.Value, "model", result.Answer!));
             }
+            // 新規会話を保存し、そのIDのURLへ移動して履歴を読み直す。
             else
             {
+                // id：最初の質問・回答とともに新規保存した会話のID。
                 var id = await ConversationDao.CreateWithMessagesAsync(
                     CreateTitle(question), question, result.Answer!, selectedAttachment);
+                // 保存後は入力欄と添付選択をクリアする。
                 userMessage = "";
                 selectedAttachment = null;
                 Navigation.NavigateTo($"/gemini-chat/{id}");
                 return;
             }
 
+            // 保存後は入力欄と添付選択をクリアする。
             userMessage = "";
             selectedAttachment = null;
             lastModelId = result.ModelId;
             lastInputTokens = result.InputTokens;
             lastOutputTokens = result.OutputTokens;
         }
+        // サービス呼び出しや保存処理などで例外が発生した場合は、会話を保存できなかった旨を表示する。
         catch (Exception)
         {
             pageError = "会話を保存できませんでした。データベース接続を確認してください。";
@@ -206,12 +254,22 @@
         }
     }
 
+    /// <summary>質問から会話一覧用の短いタイトルを作成する。</summary>
+    /// <param name="text">タイトルの元になる質問文。</param>
+    /// <returns>60文字以内なら元の文字列。超える場合は先頭60文字に省略記号を付けた文字列。</returns>
+    // 長い質問だけを省略し、短い質問はそのままタイトルに使う。
     private static string CreateTitle(string text) => text.Length <= 60 ? text : $"{text[..60]}…";
 
+    /// <summary>選択ファイルを検証して読み込み、送信用の添付モデルを作成する。</summary>
+    /// <param name="args">ブラウザーのファイル選択イベント情報。</param>
+    /// <returns>処理の完了を表すタスク。</returns>
     private async Task SelectFileAsync(InputFileChangeEventArgs args)
     {
         pageError = null;
+        // file：ブラウザーのファイル選択イベントから取得したファイル。
         var file = args.File;
+        // 形式・名前・サイズに不備があれば添付を解除する。
+        // error：入力や設定の検証で得た失敗理由の案内文。
         if (GeminiAttachmentPolicy.Validate(file.Name, file.Size) is { } error)
         {
             selectedAttachment = null;
@@ -221,7 +279,10 @@
 
         try
         {
+            // 選択した添付ファイルをメモリへ読み込み、送信・保存に使う添付情報を作成する。
+            // stream：添付ファイルをサイズ上限付きで読み込むストリーム。
             await using var stream = file.OpenReadStream(GeminiAttachmentPolicy.MaxFileSize);
+            // memory：読み込んだファイルのバイト列を一時的に蓄えるメモリストリーム。
             using var memory = new MemoryStream();
             await stream.CopyToAsync(memory);
             selectedAttachment = new GeminiAttachment
@@ -232,6 +293,7 @@
                 CreatedAt = DateTimeOffset.Now
             };
         }
+        // 添付の読み込みで入出力エラーが発生した場合は、選択を解除してサイズなどの確認を促す。
         catch (IOException)
         {
             selectedAttachment = null;
@@ -239,10 +301,21 @@
         }
     }
 
+    /// <summary>選択中の添付を解除する。</summary>
+    /// <remarks>引数はありません。戻り値はありません。</remarks>
     private void ClearAttachment() => selectedAttachment = null;
 
+    /// <summary>バイト数を1024基準のMB表記へ変換する。</summary>
+    /// <param name="bytes">表示対象のバイト数。</param>
+    /// <returns>小数点以下最大2桁のMB表記。</returns>
     private static string FormatSize(long bytes) => $"{bytes / 1024d / 1024d:0.##} MB";
 
+    /// <summary>保存済みの質問または回答を、画面へ追加する表示モデルに変換する。</summary>
+    /// <param name="id">所属する会話ID。</param>
+    /// <param name="role">userまたはmodelの発言種別。</param>
+    /// <param name="content">表示する本文。</param>
+    /// <param name="attachment">任意の添付。</param>
+    /// <returns>現在時刻を設定した表示用発言。DB上の発言IDは設定しない。</returns>
     private static GeminiMessage CreateDisplayMessage(
         Guid id, string role, string content, GeminiAttachment? attachment = null) =>
         new()

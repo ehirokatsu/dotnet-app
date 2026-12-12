@@ -13,12 +13,14 @@
     新規商品登録
 </button>
 
+@* 新規登録または編集の開始後だけフォームを表示する。 *@
 @if (showForm)
 {
     <div class="card mb-4">
         <div class="card-body">
             <h3>@(editingProduct is null ? "商品登録" : "商品編集")</h3>
 
+            @* 入力不備がある場合だけエラーを表示する。 *@
             @if (!string.IsNullOrEmpty(errorMessage))
             {
                 <div class="alert alert-danger">@errorMessage</div>
@@ -59,6 +61,7 @@
         </tr>
     </thead>
     <tbody>
+        @* product：商品一覧に表示する商品1件。 *@
         @foreach (var product in products)
         {
             <tr>
@@ -81,25 +84,40 @@
 </table>
 
 @code {
+    /// <summary>商品管理画面に表示する商品一覧。</summary>
     private List<ProductBean> products = new();
 
+    /// <summary>新規登録・編集フォームを表示するか。</summary>
     private bool showForm;
+    /// <summary>現在編集中の商品。新規登録時はnull。</summary>
     private ProductBean? editingProduct;
+    /// <summary>登録・更新フォームに入力された商品コード。</summary>
     private string newProductCode = "";
+    /// <summary>登録・更新フォームに入力された商品名。</summary>
     private string newProductName = "";
+    /// <summary>登録・更新フォームに入力された価格。</summary>
     private decimal newPrice;
+    /// <summary>画面に表示する入力不備・処理失敗の案内文。</summary>
     private string errorMessage = "";
 
+    /// <summary>画面の初期表示時に商品一覧を読み込む。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     protected override async Task OnInitializedAsync()
     {
         await LoadProductsAsync();
     }
 
+    /// <summary>DBから商品一覧を取得し、画面の一覧を置き換える。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task LoadProductsAsync()
     {
         products = await ProductDao.GetAllAsync();
     }
 
+    /// <summary>入力欄を初期化し、商品の新規登録フォームを表示する。</summary>
+    /// <remarks>引数はありません。戻り値はありません。</remarks>
     private void ShowNewForm()
     {
         editingProduct = null;
@@ -110,6 +128,9 @@
         showForm = true;
     }
 
+    /// <summary>選択した商品情報を入力欄へ反映し、編集フォームを表示する。</summary>
+    /// <param name="product">編集対象の商品。</param>
+    /// <remarks>戻り値はありません。</remarks>
     private void EditProduct(ProductBean product)
     {
         editingProduct = product;
@@ -120,6 +141,8 @@
         showForm = true;
     }
 
+    /// <summary>入力フォームを閉じ、編集対象とエラーを解除する。</summary>
+    /// <remarks>引数はありません。戻り値はありません。</remarks>
     private void CloseForm()
     {
         showForm = false;
@@ -127,8 +150,12 @@
         errorMessage = "";
     }
 
+    /// <summary>入力を検証し、商品の新規登録または更新後に一覧を再取得する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task SaveProductAsync()
     {
+        // 必須項目が未入力、または価格が正でない場合は保存を中止する。
         if (string.IsNullOrWhiteSpace(newProductCode) ||
             string.IsNullOrWhiteSpace(newProductName) ||
             newPrice <= 0)
@@ -137,9 +164,11 @@
             return;
         }
 
+        // 編集対象がなければ新規登録し、指定済みなら既存データを更新する。
         if (editingProduct is null)
         {
             // 新規登録
+            // newProduct：入力欄の値をまとめた新規登録用の商品。
             var newProduct = new ProductBean
             {
                 Code = newProductCode,
@@ -148,6 +177,7 @@
             };
             await ProductDao.AddAsync(newProduct);
         }
+        // 選択済みのIDを使い、既存データを更新する。
         else
         {
             // 更新
@@ -161,6 +191,9 @@
         await LoadProductsAsync();
     }
 
+    /// <summary>指定商品を削除し、一覧を再取得する。</summary>
+    /// <param name="id">削除対象の商品ID。</param>
+    /// <returns>処理の完了を表すタスク。</returns>
     private async Task DeleteProductAsync(int id)
     {
         await ProductDao.DeleteAsync(id);

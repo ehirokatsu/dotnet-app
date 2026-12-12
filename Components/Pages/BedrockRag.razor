@@ -1,0 +1,96 @@
+@page "/bedrock-rag"
+@rendermode InteractiveServer
+@implements IDisposable
+@using OMMS.Services
+@inject BedrockRagService RagService
+
+<PageTitle>Bedrock RAG | OMMS</PageTitle>
+<h1>Bedrock RAG</h1>
+<p>登録・同期済みの文書を検索し、根拠に基づく回答を生成します。</p>
+<p class="text-body-secondary">初期設定：Nova 2 Lite（GLOBAL推論）。処理先は日本国内に限定されません。</p>
+<div class="alert alert-info">
+    送信ごとにAWSの検索・AI生成の従量料金が発生します。自動再送は行いません。
+    文書の追加・同期はAWSコンソールで行ってください。
+</div>
+<div class="mb-3">
+    <label for="bedrock-rag-question" class="form-label">質問</label>
+    <textarea id="bedrock-rag-question" class="form-control" rows="4"
+              maxlength="@ChatInputPolicy.MaxLength" @bind="question" disabled="@isLoading"
+              placeholder="例：登録文書に記載されているケーブルの種類を教えて"></textarea>
+    <div class="form-text">評価用データで利用してください。質問・回答はこの機能の履歴やアプリログには保存しません。</div>
+</div>
+<button class="btn btn-primary mb-4" @onclick="AskAsync" disabled="@(isLoading || string.IsNullOrWhiteSpace(question))">
+    @(isLoading ? "検索・回答を生成中..." : "文書を検索して回答する")
+</button>
+@* 失敗理由を取得した場合だけエラーを表示する。 *@
+@* error：検索結果から取得した失敗理由の案内文。 *@
+@if (result?.ErrorMessage is { } error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+@* 成功時だけ回答と参照元を表示する。 *@
+@if (result is { IsSuccess: true })
+{
+    <section class="card mb-3" aria-label="回答">
+        <div class="card-header">回答</div>
+        <div class="card-body" style="white-space: pre-wrap;">@result.Answer</div>
+    </section>
+    <h2 class="h4">参照元</h2>
+    @* 成功でも参照元がない場合は、原本確認を促す。 *@
+    @if (result.Sources.Count == 0)
+    {
+        <p class="text-warning">参照元が返されませんでした。回答を原本で確認してください。</p>
+    }
+    @* source：回答の根拠となった参照文書1件。 *@
+    @foreach (var source in result.Sources)
+    {
+        <details class="card mb-2">
+            <summary class="card-header">参照 @source.CitationNumber：@source.FileName</summary>
+            <div class="card-body">
+                <p><strong>回答の該当箇所</strong></p>
+                <p style="white-space: pre-wrap;">@source.AnswerPart</p>
+                <p><strong>根拠となる文書の抜粋</strong></p>
+                <p style="white-space: pre-wrap;">@source.Excerpt</p>
+                <small class="text-body-secondary">保存先：@source.S3Uri</small>
+            </div>
+        </details>
+    }
+}
+
+@code {
+    /// <summary>文書検索または回答生成へ送る質問文。</summary>
+    private string question = "";
+    /// <summary>読込・回答生成・解析の処理中かを示す表示制御フラグ。</summary>
+    private bool isLoading;
+    /// <summary>サービスの処理結果。成功データや失敗理由を画面へ反映する。</summary>
+    private BedrockRagResult? result;
+    /// <summary>画面終了時に、実行中のRAG問い合わせを取り消す通知元。</summary>
+    private readonly CancellationTokenSource lifetime = new();
+
+    /// <summary>文書検索と回答生成を依頼し、結果を表示する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。画面破棄によるキャンセルはエラー表示しない。</remarks>
+    private async Task AskAsync()
+    {
+        // 処理中または空入力なら、追加の検索を開始しない。
+        if (isLoading || string.IsNullOrWhiteSpace(question)) return;
+        isLoading = true;
+        result = null;
+        try
+        {
+            // 画面の生存期間に紐付くキャンセル通知を渡して検索し、回答と参照元を受け取る。
+            result = await RagService.AskAsync(question, lifetime.Token);
+        }
+        // 画面を閉じたことによるキャンセルは、利用者へエラーを表示せず終了する。
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { isLoading = false; }
+    }
+
+    /// <summary>画面終了時に実行中の問い合わせをキャンセルし、通知元を破棄する。</summary>
+    /// <remarks>引数はありません。戻り値はありません。</remarks>
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

@@ -15,10 +15,12 @@
     課金が有効なGoogle CloudプロジェクトのAPIキーを使う場合、この画面自体は課金を停止しません。
 </div>
 
+@* 失敗理由がある場合に表示する。 *@
 @if (!string.IsNullOrWhiteSpace(errorMessage))
 {
     <div class="alert alert-danger">@errorMessage</div>
 }
+@* 登録・削除などの成功案内がある場合に表示する。 *@
 @if (!string.IsNullOrWhiteSpace(statusMessage))
 {
     <div class="alert alert-success">@statusMessage</div>
@@ -32,6 +34,7 @@
                 <InputFile class="form-control" OnChange="SelectFileAsync"
                            accept=".pdf,.txt,.md,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx" disabled="@isBusy" />
                 <div class="form-text">1ファイル10MBまで。PDF、テキスト、Office文書に対応します。</div>
+                @* 選択済みファイルがある場合だけ名前とサイズを表示する。 *@
                 @if (selectedFile is not null)
                 {
                     <p class="mt-2 mb-0">📎 @selectedFile.FileName (@FormatSize(selectedFile.Data.LongLength))</p>
@@ -46,6 +49,7 @@
                     <span class="fw-semibold">登録済み文書</span>
                     <button class="btn btn-sm btn-outline-secondary" @onclick="RefreshAsync" disabled="@isBusy">更新</button>
                 </div>
+                @* 文書がない場合は案内を出し、ある場合は一覧を表示する。 *@
                 @if (documents.Count == 0)
                 {
                     <p class="text-body-secondary">登録文書はありません。</p>
@@ -53,6 +57,7 @@
                 else
                 {
                     <ul class="list-group">
+                        @* document：登録文書一覧に表示する文書1件。 *@
                         @foreach (var document in documents)
                         {
                             <li class="list-group-item d-flex justify-content-between gap-2">
@@ -75,15 +80,18 @@
                 <button class="btn btn-primary mt-3" @onclick="AskAsync" disabled="@isBusy">
                     @(isBusy ? "検索中..." : "RAG検索")
                 </button>
+                @* 回答本文が取得できた場合だけ回答欄を表示する。 *@
                 @if (!string.IsNullOrWhiteSpace(answer))
                 {
                     <hr />
                     <h2 class="h5">回答</h2>
                     <div class="rag-answer">@answer</div>
+                    @* 引用が返された場合だけ参照元一覧を表示する。 *@
                     @if (citations.Count > 0)
                     {
                         <h3 class="h6 mt-3">参照元</h3>
                         <ul>
+                            @* citation：回答に付いた文書引用1件。 *@
                             @foreach (var citation in citations)
                             {
                                 <li>@citation.FileName@(citation.PageNumber is null ? "" : $"（{citation.PageNumber}ページ）")</li>
@@ -109,28 +117,47 @@
 </div>
 
 @code {
+    /// <summary>登録文書の一覧。取得または表示の対象となる文書を保持する。</summary>
     private readonly List<GeminiRagDocument> documents = [];
+    /// <summary>回答の参照文書一覧。サービス側では重複を除去して収集する。</summary>
     private readonly List<GeminiRagCitation> citations = [];
+    /// <summary>RAGへ登録するために選択・読込済みのファイル。</summary>
     private UploadFile? selectedFile;
+    /// <summary>文書検索または回答生成へ送る質問文。</summary>
     private string question = "";
+    /// <summary>画面表示または結果返却に使う回答本文。未取得時は空またはnull。</summary>
     private string? answer;
+    /// <summary>画面に表示する入力不備・処理失敗の案内文。</summary>
     private string? errorMessage;
+    /// <summary>登録・削除などの操作完了を知らせる案内文。</summary>
     private string? statusMessage;
+    /// <summary>ストア全体の削除を確認するチェックボックスの状態。</summary>
     private bool confirmDelete;
+    /// <summary>RAGの登録・検索・削除などが実行中か。二重実行を防ぐ。</summary>
     private bool isBusy;
 
+    /// <summary>初期表示時に登録文書を取得する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     protected override async Task OnInitializedAsync() => await RefreshAsync();
 
+    /// <summary>対応形式とサイズを確認し、登録するファイルをメモリへ読み込む。</summary>
+    /// <param name="args">ブラウザーのファイル選択イベント情報。</param>
+    /// <returns>処理の完了を表すタスク。</returns>
     private async Task SelectFileAsync(InputFileChangeEventArgs args)
     {
         ClearMessages();
+        // file：ブラウザーのファイル選択イベントから取得したファイル。
         var file = args.File;
+        // 未対応形式は読み込まず、選択を解除する。
+        // contentType：選択ファイルの拡張子に対応するMIMEタイプ。
         if (!GeminiRagService.TryResolveContentType(file.Name, out var contentType))
         {
             selectedFile = null;
             errorMessage = "対応していないファイル形式です。";
             return;
         }
+        // 空ファイルと10MBを超えるファイルは拒否する。
         if (file.Size <= 0 || file.Size > GeminiRagService.MaxFileSize)
         {
             selectedFile = null;
@@ -139,11 +166,16 @@
         }
         try
         {
+            // 選択ファイルをメモリへ読み込み、RAG登録用の名前・形式・内容をまとめる。
+            // source：選択ファイルをサイズ上限付きで読み込むストリーム。
             await using var source = file.OpenReadStream(GeminiRagService.MaxFileSize);
+            // memory：読み込んだファイルのバイト列を一時的に蓄えるメモリストリーム。
             using var memory = new MemoryStream();
             await source.CopyToAsync(memory);
+            // 読み取った内容を、アップロード待ちのファイルとして保持する。
             selectedFile = new UploadFile(Path.GetFileName(file.Name), contentType, memory.ToArray());
         }
+        // 選択ファイルの読み込みで入出力エラーが発生した場合は、選択を解除して失敗を案内する。
         catch (IOException)
         {
             selectedFile = null;
@@ -151,12 +183,18 @@
         }
     }
 
+    /// <summary>選択済みファイルを登録し、成功した場合に文書一覧を更新する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task UploadAsync()
     {
+        // ファイル未選択ならアップロードを開始しない。
         if (selectedFile is null) return;
         await RunBusyAsync(async () =>
         {
+            // result：ファイル登録の成否と、成功または失敗の案内文。
             var result = await RagService.UploadAsync(selectedFile.FileName, selectedFile.ContentType, selectedFile.Data);
+            // 登録失敗はエラーを表示し、成功なら選択を解除して一覧を再取得する。
             if (!result.IsSuccess) errorMessage = result.ErrorMessage;
             else
             {
@@ -167,9 +205,14 @@
         });
     }
 
+    /// <summary>登録文書へ質問し、成功時の回答と引用を画面へ反映する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task AskAsync() => await RunBusyAsync(async () =>
     {
+        // result：サービスの処理結果。成功データや失敗理由を画面へ反映する。
         var result = await RagService.AskAsync(question);
+        // 検索失敗はエラーを表示し、成功なら回答と引用を更新する。
         if (!result.IsSuccess) errorMessage = result.ErrorMessage;
         else
         {
@@ -179,17 +222,28 @@
         }
     });
 
+    /// <summary>共通の実行中制御を通して文書一覧を更新する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task RefreshAsync() => await RunBusyAsync(LoadDocumentsAsync);
 
+    /// <summary>登録文書一覧をサービスから取得し、画面の一覧を置き換える。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task LoadDocumentsAsync()
     {
         documents.Clear();
         documents.AddRange(await RagService.ListDocumentsAsync());
     }
 
+    /// <summary>ストアを削除し、成功した場合に文書一覧・回答・引用をクリアする。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task DeleteStoreAsync() => await RunBusyAsync(async () =>
     {
+        // result：ストア削除の成否と、成功または失敗の案内文。
         var result = await RagService.DeleteStoreAsync();
+        // 削除失敗はエラーを表示し、成功なら文書と回答をクリアする。
         if (!result.IsSuccess) errorMessage = result.ErrorMessage;
         else
         {
@@ -201,22 +255,40 @@
         }
     });
 
+    /// <summary>二重実行を防いで非同期処理を実行し、例外案内と状態解除を共通化する。</summary>
+    /// <param name="action">実行する非同期処理。</param>
+    /// <returns>処理の完了を表すタスク。</returns>
     private async Task RunBusyAsync(Func<Task> action)
     {
+        // 他の登録・検索・削除が実行中なら処理を開始しない。
         if (isBusy) return;
         isBusy = true;
         ClearMessages();
-        try { await action(); }
+        try
+        {
+            // 呼び出し元から受け取った登録・検索・削除などの非同期処理を実行する。
+            await action();
+        }
+        // 実行した処理が例外で終了した場合は、共通の失敗案内を表示する。
         catch (Exception) { errorMessage = "処理に失敗しました。ネットワーク接続を確認してください。"; }
         finally { isBusy = false; }
     }
 
+    /// <summary>エラーと完了通知をクリアする。</summary>
+    /// <remarks>引数はありません。戻り値はありません。回答や引用は変更しない。</remarks>
     private void ClearMessages()
     {
         errorMessage = null;
         statusMessage = null;
     }
 
+    /// <summary>ファイルサイズを1024基準のMB表記へ変換する。</summary>
+    /// <param name="bytes">表示するバイト数。</param>
+    /// <returns>小数点以下最大2桁のMB表記。</returns>
     private static string FormatSize(long bytes) => $"{bytes / 1024d / 1024d:0.##} MB";
+    /// <summary>登録前のファイルをメモリ内に保持する。</summary>
+    /// <param name="FileName">パスを除いたファイル名。</param>
+    /// <param name="ContentType">拡張子に対応するMIMEタイプ。</param>
+    /// <param name="Data">ファイルのバイト列。</param>
     private sealed record UploadFile(string FileName, string ContentType, byte[] Data);
 }

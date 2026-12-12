@@ -13,12 +13,14 @@
     新規ユーザ登録
 </button>
 
+@* 新規登録または編集の開始後だけフォームを表示する。 *@
 @if (showForm)
 {
     <div class="card mb-4">
         <div class="card-body">
             <h3>@(editingUser is null ? "ユーザ登録" : "ユーザ編集")</h3>
 
+            @* 入力不備がある場合だけエラーを表示する。 *@
             @if (!string.IsNullOrEmpty(errorMessage))
             {
                 <div class="alert alert-danger">@errorMessage</div>
@@ -59,6 +61,7 @@
         </tr>
     </thead>
     <tbody>
+        @* user：ユーザ一覧に表示するユーザ1件。 *@
         @foreach (var user in users)
         {
             <tr>
@@ -81,24 +84,39 @@
 </table>
 
 @code {
+    /// <summary>ユーザ管理画面に表示するユーザ一覧。</summary>
     private List<UserBean> users = new();
+    /// <summary>新規登録・編集フォームを表示するか。</summary>
     private bool showForm;
+    /// <summary>現在編集中のユーザ。新規登録時はnull。</summary>
     private UserBean? editingUser;
+    /// <summary>登録・更新フォームに入力されたユーザID。</summary>
     private string newUserId = "";
+    /// <summary>登録・更新フォームに入力された氏名。</summary>
     private string newName = "";
+    /// <summary>登録・更新フォームに入力されたメールアドレス。</summary>
     private string newEmail = "";
+    /// <summary>画面に表示する入力不備・処理失敗の案内文。</summary>
     private string errorMessage = "";
 
+    /// <summary>画面の初期表示時にユーザ一覧を読み込む。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     protected override async Task OnInitializedAsync()
     {
         await LoadUsersAsync();
     }
 
+    /// <summary>DBからユーザ一覧を取得し、画面の一覧を置き換える。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task LoadUsersAsync()
     {
         users = await UserDao.GetAllAsync();
     }
 
+    /// <summary>入力欄を初期化し、ユーザの新規登録フォームを表示する。</summary>
+    /// <remarks>引数はありません。戻り値はありません。</remarks>
     private void ShowNewForm()
     {
         editingUser = null;
@@ -109,6 +127,9 @@
         showForm = true;
     }
 
+    /// <summary>選択したユーザ情報を入力欄へ反映し、編集フォームを表示する。</summary>
+    /// <param name="user">編集対象のユーザ。</param>
+    /// <remarks>戻り値はありません。</remarks>
     private void EditUser(UserBean user)
     {
         editingUser = user;
@@ -119,6 +140,8 @@
         showForm = true;
     }
 
+    /// <summary>入力フォームを閉じ、編集対象とエラーを解除する。</summary>
+    /// <remarks>引数はありません。戻り値はありません。</remarks>
     private void CloseForm()
     {
         showForm = false;
@@ -126,8 +149,12 @@
         errorMessage = "";
     }
 
+    /// <summary>入力を検証し、ユーザの新規登録または更新後に一覧を再取得する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task SaveUserAsync()
     {
+        // 必須項目が空白の場合は保存を中止し、入力を促す。
         if (string.IsNullOrWhiteSpace(newUserId) ||
             string.IsNullOrWhiteSpace(newName) ||
             string.IsNullOrWhiteSpace(newEmail))
@@ -136,6 +163,7 @@
             return;
         }
 
+        // user：入力欄の値をまとめた、登録または更新するユーザ情報。
         var user = new UserBean
         {
             UserId = newUserId,
@@ -143,10 +171,12 @@
             Email = newEmail
         };
 
+        // 編集対象がなければ新規登録し、指定済みなら既存データを更新する。
         if (editingUser is null)
         {
             await UserDao.AddAsync(user);
         }
+        // 選択済みのIDを使い、既存データを更新する。
         else
         {
             user.Id = editingUser.Id;
@@ -157,6 +187,9 @@
         await LoadUsersAsync();
     }
 
+    /// <summary>指定ユーザを削除し、一覧を再取得する。</summary>
+    /// <param name="id">削除対象のユーザID。</param>
+    /// <returns>処理の完了を表すタスク。</returns>
     private async Task DeleteUserAsync(int id)
     {
         await UserDao.DeleteAsync(id);

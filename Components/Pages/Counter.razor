@@ -10,8 +10,11 @@
 <button class="btn btn-primary" @onclick="IncrementCount">Click me</button>
 
 @code {
+    /// <summary>カウンターボタンが押された回数。</summary>
     private int currentCount = 0;
 
+    /// <summary>ボタン操作のたびに表示カウンターを1増やす。</summary>
+    /// <remarks>引数はありません。戻り値はありません。</remarks>
     private void IncrementCount()
     {
         currentCount++;

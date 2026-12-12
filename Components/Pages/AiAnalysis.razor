@@ -12,6 +12,7 @@
 </div>
 
 <button class="btn btn-primary mb-4" @onclick="AnalyzeAsync" disabled="@isLoading">
+    @* 解析中は待機表示に切り替える。 *@
     @if (isLoading)
     {
         <span class="spinner-border spinner-border-sm me-1" role="status"></span>
@@ -23,6 +24,7 @@
     }
 </button>
 
+@* 結果文字列がある場合だけ結果カードを表示する。 *@
 @if (!string.IsNullOrEmpty(resultText))
 {
     <div class="card">
@@ -34,12 +36,19 @@
 }
 
 @code {
+    /// <summary>AI解析の対象として入力されたテキスト。</summary>
     private string inputText = "";
+    /// <summary>解析結果、またはサービスが返した案内文。</summary>
     private string resultText = "";
+    /// <summary>読込・回答生成・解析の処理中かを示す表示制御フラグ。</summary>
     private bool isLoading;
 
+    /// <summary>入力文を解析サービスへ送り、結果を画面へ反映する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task AnalyzeAsync()
     {
+        // 空入力では解析を開始しない。
         if (string.IsNullOrWhiteSpace(inputText)) return;
 
         isLoading = true;

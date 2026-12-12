@@ -14,6 +14,7 @@
     <a class="btn btn-primary" href="gemini-chat">新規チャット</a>
 </div>
 
+@* エラーを優先し、次に読込中・履歴なし・一覧の順で表示する。 *@
 @if (!string.IsNullOrWhiteSpace(errorMessage))
 {
     <div class="alert alert-danger">@errorMessage</div>
@@ -29,6 +30,7 @@ else if (conversations.Count == 0)
 else
 {
     <div class="list-group">
+        @* conversation：履歴一覧に表示する会話1件。 *@
         @foreach (var conversation in conversations)
         {
             <div class="list-group-item d-flex justify-content-between align-items-center gap-3">
@@ -46,20 +48,31 @@ else
 }
 
 @code {
+    /// <summary>一覧表示または返却の対象となる会話ヘッダーの一覧。</summary>
     private List<GeminiConversation> conversations = [];
+    /// <summary>画面に表示する入力不備・処理失敗の案内文。</summary>
     private string? errorMessage;
+    /// <summary>読込・回答生成・解析の処理中かを示す表示制御フラグ。</summary>
     private bool isLoading = true;
 
+    /// <summary>初期表示時に会話履歴を読み込む。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
+    /// <summary>保持期限内の会話一覧を取得し、読込状態とエラーを更新する。</summary>
+    /// <returns>処理の完了を表すタスク。</returns>
+    /// <remarks>引数はありません。</remarks>
     private async Task LoadAsync()
     {
         isLoading = true;
         errorMessage = null;
         try
         {
+            // 保持期限内の会話一覧をDBから取得し、履歴画面の表示内容を更新する。
             conversations = await ConversationDao.GetRecentAsync();
         }
+        // 一覧の取得中に例外が発生した場合は、DB接続の確認を促す案内を表示する。
         catch (Exception)
         {
             errorMessage = "履歴を読み込めませんでした。データベース接続を確認してください。";
@@ -70,13 +83,18 @@ else
         }
     }
 
+    /// <summary>指定会話を削除し、履歴一覧を再取得する。</summary>
+    /// <param name="id">削除対象の会話ID。</param>
+    /// <returns>処理の完了を表すタスク。</returns>
     private async Task DeleteAsync(Guid id)
     {
         try
         {
+            // 指定会話をDBから削除した後、一覧を再取得して表示を更新する。
             await ConversationDao.DeleteAsync(id);
             await LoadAsync();
         }
+        // 会話の削除または一覧の再取得に失敗した場合は、削除失敗の案内を表示する。
         catch (Exception)
         {
             errorMessage = "履歴を削除できませんでした。";

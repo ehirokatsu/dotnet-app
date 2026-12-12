@@ -6,6 +6,7 @@
 <h1 class="text-danger">Error.</h1>
 <h2 class="text-danger">An error occurred while processing your request.</h2>
 
+@* リクエストIDが取得できた場合だけ表示する。 *@
 @if (ShowRequestId)
 {
     <p>
@@ -25,12 +26,17 @@
 </p>
 
 @code{
+    /// <summary>エラー発生元のHTTPリクエスト情報。取得できない場合はnull。</summary>
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
 
+    /// <summary>エラーの調査に使うリクエスト識別子。</summary>
     private string? RequestId { get; set; }
+    /// <summary>リクエスト識別子が取得でき、画面に表示可能か。</summary>
     private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
 
+    /// <summary>現在のActivity、なければHTTPコンテキストからリクエストIDを設定する。</summary>
+    /// <remarks>引数はありません。戻り値はありません。</remarks>
     protected override void OnInitialized() =>
         RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
 }

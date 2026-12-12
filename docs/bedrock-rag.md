@@ -1,0 +1,48 @@
+# Bedrock RAG（評価用）
+
+`/bedrock-rag` は登録・同期済みのKnowledge Baseに `RetrieveAndGenerate` を送信します。
+原本のアップロード・同期・AWS権限変更はこの画面では行いません。
+
+## 設定
+
+`BedrockRag:KnowledgeBaseId` と `BedrockRag:ModelArn` を設定します。
+初期設定は東京の `H8NYQHXGSO`、コンソールで動作確認済みのGLOBAL Nova 2 Lite推論プロファイルです。
+GLOBALの処理先は日本国内に限定されません。国内限定が必要なら、JPプロファイルのRAG対応・権限を別途確認して変更します。
+
+## 認証
+
+チャットの `AWS_BEARER_TOKEN_BEDROCK` はAgents for Amazon Bedrock Runtimeでは使用できません。
+AWS SDKの認証チェーンで利用できるログインプロファイルや一時認証情報をサーバー側に設定します。
+現在の構成ではAWSSDK.Signinを参照し、AWS CLIのログイン認証を利用します。同じターミナルで起動してください。
+
+```sh
+unset AWS_BEARER_TOKEN_BEDROCK
+aws login --profile omms-rag
+export AWS_PROFILE=omms-rag
+dotnet run --launch-profile http
+```
+
+CLI・ログインプロファイルが未設定なら別途準備が必要です。
+セッションは最大12時間で、期限後は再ログインします。Safariで400エラーになる場合は、CLIが今回表示した新しいURLを同じサーバー上のChromeで開き、CLIは待機させてください。
+資格情報や秘密鍵をappsettings、ソース、Git、ブラウザへ保存しないでください。
+実行主体にはRetrieveAndGenerate、対象KBのRetrieve、対象モデル・推論プロファイルのInvokeModelが必要です。
+KB専用サービスロールと、オンプレミスアプリの実行主体は別です。
+
+公式：
+- https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-use.html
+- https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_RetrieveAndGenerate.html
+
+## 回答生成
+
+生成プロンプトで日本語回答と検索文書に基づく回答を指定しています。根拠が不足する場合も日本語で案内します。
+検索結果・質問・引用書式のプレースホルダーを保持し、参照元を取得します。
+
+## コストと制限
+
+各送信で検索・埋め込み・生成等の料金が発生します。作成済みベクトルの保存料は別です。
+SDKの自動再送は無効、検索5件、最大出力800トークンを初期設定とします。
+これらは総額・残クレジットのハード上限ではありません。AWS予算通知・残高確認が別途必要です。
+質問・回答はこの機能のDBやアプリログへ保存せず、会話セッションも継続しません。
+GoogleやAWS上の既存機能のログ設定を変更するものではありません。
+ログイン認証のない現行PoCはローカル・単独利用を前提とします。
+参照元はS3 URIと文書抜粋の表示のみで、原本の公開・署名URL発行・ダウンロードは行いません。

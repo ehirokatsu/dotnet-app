@@ -95,10 +95,10 @@
     }
 
     .nav-scrollable {
-        /* Never collapse the sidebar for wide screens */
+        /* 画面幅が広い場合はサイドバーを常時表示する。 */
         display: block;
 
-        /* Allow sidebar to scroll for tall menus */
+        /* メニューが縦に長い場合はサイドバー内をスクロール可能にする。 */
         height: calc(100vh - 3.5rem);
         overflow-y: auto;
     }
