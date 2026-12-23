@@ -1,12 +1,25 @@
 @page "/bedrock-chat"
+@page "/bedrock-chat/{ConversationId:guid}"
 @rendermode InteractiveServer
+@implements IDisposable
 @using OMMS.Services
-@inject BedrockChatService BedrockChatService
+@using OMMS.Models
+@using OMMS.Db.dao
+@inject BedrockChatService ChatService
+@inject BedrockConversationDao ConversationDao
+@inject NavigationManager Navigation
 
 <PageTitle>Bedrockチャット | OMMS</PageTitle>
-
-<h1>Bedrockチャット</h1>
-<p>Amazon Bedrockへ質問を送り、生成AIの回答を確認できます。</p>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="mb-1">Bedrockチャット</h1>
+        <p class="mb-0 text-body-secondary">会話履歴は最終更新から3日間、OMMSのデータベースに保存されます。</p>
+    </div>
+    <div>
+        <button class="btn btn-outline-secondary me-2" disabled="@isSending" @onclick="OpenHistory">履歴を見る</button>
+        <button class="btn btn-primary" disabled="@isSending" @onclick="NewChat">新規チャット</button>
+    </div>
+</div>
 
 <details class="card mb-4">
     <summary class="card-header">認証が切れたときの更新手順（サーバー管理者向け）</summary>
@@ -34,100 +47,181 @@ dotnet run --launch-profile http</code></pre>
     </div>
 </details>
 
-<div class="mb-3">
-    <label for="bedrock-message" class="form-label">質問</label>
-    <textarea id="bedrock-message"
-              class="form-control"
-              rows="5"
-              maxlength="@ChatInputPolicy.MaxLength"
-              @bind="userMessage"
-              placeholder="質問を入力してください"></textarea>
-    <div class="form-text">入力内容はこのアプリのログには記録しません。</div>
-</div>
-
-<button class="btn btn-primary mb-4" @onclick="SendAsync" disabled="@isLoading">
-    @* 回答待ちの間は処理中の表示に切り替える。 *@
+@if (!string.IsNullOrWhiteSpace(pageError))
+{
+    <div class="alert alert-danger" role="alert">@pageError</div>
+}
+@if (pendingSave is not null)
+{
+    <div class="alert alert-warning">
+        回答は取得できましたが、履歴に保存できていません。再試行は保存だけを行い、AWSへ再送信しません。
+        <button class="btn btn-outline-secondary ms-2" disabled="@isSending" @onclick="RetrySaveAsync">保存を再試行</button>
+    </div>
+}
+<div class="chat-panel mb-3" aria-live="polite">
     @if (isLoading)
     {
-        <span class="spinner-border spinner-border-sm me-1" role="status"></span>
-        <span>回答を生成中...</span>
+        <div class="text-center text-body-secondary py-5">履歴を読み込み中...</div>
+    }
+    else if (messages.Count == 0)
+    {
+        <div class="text-center text-body-secondary py-5">質問を入力して新しい会話を始めてください。</div>
     }
     else
     {
-        <span>Bedrockに質問する</span>
+        @foreach (var message in messages)
+        {
+            <div class="chat-row @(message.Role == "user" ? "chat-row-user" : "chat-row-model")">
+                <div class="chat-bubble @(message.Role == "user" ? "chat-bubble-user" : "chat-bubble-model")">
+                    <div class="chat-role">@(message.Role == "user" ? "あなた" : "Bedrock")</div>
+                    <div class="chat-text">@message.Text</div>
+                </div>
+            </div>
+        }
     }
-</button>
-
-@* 失敗理由がある場合だけエラーを表示する。 *@
-@if (!string.IsNullOrWhiteSpace(errorMessage))
-{
-    <div class="alert alert-danger" role="alert">@errorMessage</div>
-}
-
-@* 回答本文を取得できた場合だけ回答カードを表示する。 *@
-@if (!string.IsNullOrWhiteSpace(answer))
-{
-    <div class="card">
-        <div class="card-header">回答</div>
-        <div class="card-body">
-            <p class="mb-3" style="white-space: pre-wrap;">@answer</p>
-            <small class="text-body-secondary">
-                モデル: @modelId
-                @* 入力・出力の両方のトークン数が取得できた場合に表示する。 *@
-                @if (inputTokens.HasValue && outputTokens.HasValue)
-                {
-                    <span>／ 入力 @inputTokens トークン・出力 @outputTokens トークン</span>
-                }
-            </small>
-        </div>
+</div>
+<div class="card">
+    <div class="card-body">
+        <label for="bedrock-message" class="form-label">メッセージ</label>
+        <textarea id="bedrock-message" class="form-control" rows="4"
+                  maxlength="@ChatInputPolicy.MaxLength" @bind="userMessage"
+                  disabled="@(isSending || isLoading || unavailable || pendingSave is not null)"
+                  placeholder="Bedrockへの質問を入力してください"></textarea>
+        <div class="form-text">過去の発言もAWSへ送信します。会話が長くなると入力の利用料金が増えます。本文はアプリログには記録しません。</div>
+        <button class="btn btn-primary mt-3" @onclick="SendAsync"
+                disabled="@(isSending || isLoading || unavailable || pendingSave is not null)">
+            @(isSending ? "処理中..." : "送信")
+        </button>
     </div>
+</div>
+@if (lastResult is not null)
+{
+    <div class="text-body-secondary small mt-2">モデル: @lastResult.ModelId ／ 直近の入力 @lastResult.InputTokens トークン・出力 @lastResult.OutputTokens トークン</div>
 }
 
 @code {
-    /// <summary>入力欄にバインドされた、送信前の質問・メッセージ。</summary>
+    [Parameter] public Guid? ConversationId { get; set; }
+    private readonly List<BedrockChatTurn> messages = [];
     private string userMessage = "";
-    /// <summary>画面表示または結果返却に使う回答本文。未取得時は空またはnull。</summary>
-    private string? answer;
-    /// <summary>画面に表示する入力不備・処理失敗の案内文。</summary>
-    private string? errorMessage;
-    /// <summary>直近の回答生成に使ったモデルのID。</summary>
-    private string? modelId;
-    /// <summary>取得できた場合の入力トークン数。未取得時はnull。</summary>
-    private int? inputTokens;
-    /// <summary>取得できた場合の出力トークン数。未取得時はnull。</summary>
-    private int? outputTokens;
-    /// <summary>読込・回答生成・解析の処理中かを示す表示制御フラグ。</summary>
-    private bool isLoading;
+    private string? pageError;
+    private BedrockChatResult? lastResult;
+    private Guid? loadedId;
+    private bool initialized, isLoading, isSending, unavailable;
+    private CancellationTokenSource lifetime = new();
+    private PendingSave? pendingSave;
+    private sealed record PendingSave(Guid ConversationId, Guid ExchangeId, string Question, string Answer, bool Create);
 
-    /// <summary>二重送信を防ぎ、Bedrockの回答・エラー・利用量を画面へ反映する。</summary>
-    /// <returns>処理の完了を表すタスク。</returns>
-    /// <remarks>引数はありません。</remarks>
-    private async Task SendAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        // 空入力と処理中の再送信を受け付けない。
-        if (string.IsNullOrWhiteSpace(userMessage) || isLoading)
-        {
-            return;
-        }
-
-        isLoading = true;
-        answer = null;
-        errorMessage = null;
-
+        if (initialized && loadedId == ConversationId) return;
+        initialized = true;
+        loadedId = ConversationId;
+        lifetime.Cancel();
+        lifetime.Dispose();
+        lifetime = new();
+        var token = lifetime.Token;
+        messages.Clear();
+        userMessage = "";
+        pageError = null;
+        lastResult = null;
+        pendingSave = null;
+        unavailable = false;
+        isSending = false;
+        isLoading = ConversationId.HasValue;
+        if (!ConversationId.HasValue) return;
         try
         {
-            // Bedrockへ質問を送り、回答・エラー・モデル・利用量を画面の状態へ反映する。
-            // result：サービスの処理結果。成功データや失敗理由を画面へ反映する。
-            var result = await BedrockChatService.SendAsync(userMessage);
-            answer = result.Answer;
-            errorMessage = result.ErrorMessage;
-            modelId = result.ModelId;
-            inputTokens = result.InputTokens;
-            outputTokens = result.OutputTokens;
+            var detail = await ConversationDao.GetAsync(ConversationId.Value, token);
+            token.ThrowIfCancellationRequested();
+            if (detail is null)
+            {
+                unavailable = true;
+                pageError = "指定した会話は見つからないか、保存期間を過ぎています。新規チャットを開始してください。";
+            }
+            else messages.AddRange(detail.Messages);
         }
-        finally
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
         {
-            isLoading = false;
+            if (!token.IsCancellationRequested)
+            {
+                unavailable = true;
+                pageError = "会話履歴を読み込めませんでした。データベース接続を確認してください。";
+            }
+        }
+        finally { if (!token.IsCancellationRequested) isLoading = false; }
+    }
+
+    private async Task SendAsync()
+    {
+        if (isSending || isLoading || unavailable || pendingSave is not null) return;
+        if (ChatInputPolicy.Validate(userMessage) is { } error) { pageError = error; return; }
+        var token = lifetime.Token;
+        var question = userMessage.Trim();
+        var id = ConversationId ?? Guid.NewGuid();
+        var create = !ConversationId.HasValue;
+        isSending = true;
+        pageError = null;
+        try
+        {
+            // 存在しない・期限切れの履歴に対して課金対象の生成を行わない。
+            if (!create && await ConversationDao.GetAsync(id, token) is null)
+            {
+                unavailable = true;
+                pageError = "会話が削除済み、または保存期間を過ぎています。新規チャットを開始してください。";
+                return;
+            }
+            var turns = messages.Append(new BedrockChatTurn("user", question)).ToList();
+            var result = await ChatService.SendAsync(turns, token);
+            token.ThrowIfCancellationRequested();
+            if (!result.IsSuccess) { pageError = result.ErrorMessage; return; }
+            messages.Add(new("user", question));
+            messages.Add(new("assistant", result.Answer!));
+            userMessage = "";
+            lastResult = result;
+            pendingSave = new(id, Guid.NewGuid(), question, result.Answer!, create);
+            await SavePendingAsync(token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!token.IsCancellationRequested)
+                pageError = pendingSave is null ? "送信処理に失敗しました。接続状況を確認してください。" : "会話を保存できませんでした。データベース接続を確認してください。";
+        }
+        finally { if (!token.IsCancellationRequested) isSending = false; }
+    }
+
+    private async Task RetrySaveAsync()
+    {
+        if (isSending || pendingSave is null) return;
+        var token = lifetime.Token;
+        isSending = true;
+        pageError = null;
+        try { await SavePendingAsync(token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { if (!token.IsCancellationRequested) pageError = "会話を保存できませんでした。データベース接続を確認してください。"; }
+        finally { if (!token.IsCancellationRequested) isSending = false; }
+    }
+
+    private async Task SavePendingAsync(CancellationToken token)
+    {
+        if (pendingSave is not { } pending) return;
+        await ConversationDao.SaveExchangeAsync(pending.ConversationId, pending.ExchangeId,
+            pending.Question, pending.Answer, pending.Create, token);
+        token.ThrowIfCancellationRequested();
+        pendingSave = null;
+        if (pending.Create)
+        {
+            // 保存直後の再読込を避け、回答と利用量を保持してURLだけを変更する。
+            loadedId = pending.ConversationId;
+            Navigation.NavigateTo($"/bedrock-chat/{pending.ConversationId}", replace: true);
         }
     }
+    private async Task NewChat()
+    {
+        if (ConversationId.HasValue) Navigation.NavigateTo("/bedrock-chat");
+        else { initialized = false; await OnParametersSetAsync(); }
+    }
+    private void OpenHistory() => Navigation.NavigateTo("/bedrock-chat-history");
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
 }

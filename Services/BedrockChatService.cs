@@ -1,12 +1,14 @@
 using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
 using Amazon.Runtime;
+using OMMS.Models;
 
 namespace OMMS.Services;
 
-/// <summary>BedrockのConverse APIへ単発の質問を送る。</summary>
+/// <summary>BedrockのConverse APIへ会話を送る。</summary>
 /// <param name="bedrockClient">Bedrock Runtimeの通信クライアント。</param>
-/// <param name="configuration">モデルIDと出力上限の設定。</param>
+/// <param name="configuration">モデルIDと出力上限の設定。</param>[
+/// ]
 public sealed class BedrockChatService(
     IAmazonBedrockRuntime bedrockClient,
     IConfiguration configuration)
@@ -25,16 +27,28 @@ public sealed class BedrockChatService(
     /// <param name="cancellationToken">通信またはDB操作のキャンセル通知。</param>
     /// <returns>成功時は回答と利用量、失敗時は案内文を格納した結果のタスク。</returns>
     /// <remarks>呼び出し元によるキャンセルは例外として伝播する。</remarks>
-    public async Task<BedrockChatResult> SendAsync(
-        string userMessage,
+    public Task<BedrockChatResult> SendAsync(string userMessage,
+        CancellationToken cancellationToken = default) =>
+        SendAsync([new BedrockChatTurn("user", userMessage)], cancellationToken);
+
+    // 履歴全体を送信するため、送信量を明示的に制限する。黙って過去の発言を捨てない。
+    public const int MaxConversationCharacters = 40_000;
+    public const int MaxConversationMessages = 41;
+
+    public async Task<BedrockChatResult> SendAsync(IReadOnlyList<BedrockChatTurn> turns,
         CancellationToken cancellationToken = default)
     {
-        // 空入力・文字数超過をAPI呼び出し前に拒否する。
-        // validationError：共通の質問検証で見つかった入力不備の案内文。
-        if (ChatInputPolicy.Validate(userMessage) is { } validationError)
-        {
+        if (turns.Count == 0)
+            return BedrockChatResult.Failure("質問を入力してください。");
+        if (ChatInputPolicy.Validate(turns[^1].Text) is { } validationError)
             return BedrockChatResult.Failure(validationError);
-        }
+        if (turns.Count > MaxConversationMessages ||
+            turns.Sum(turn => (long)(turn.Text?.Length ?? 0)) > MaxConversationCharacters)
+            return BedrockChatResult.Failure("会話が上限に達しました。新規チャットを開始してください。");
+        if (turns.Count % 2 == 0 || turns.Where((turn, index) =>
+                turn.Role != (index % 2 == 0 ? "user" : "assistant") ||
+                string.IsNullOrWhiteSpace(turn.Text)).Any())
+            return BedrockChatResult.Failure("会話履歴の形式が正しくありません。");
 
         try
         {
@@ -47,14 +61,11 @@ public sealed class BedrockChatService(
                 [
                     new SystemContentBlock { Text = DefaultSystemPrompt }
                 ],
-                Messages =
-                [
-                    new Message
-                    {
-                        Role = ConversationRole.User,
-                        Content = [new ContentBlock { Text = userMessage.Trim() }]
-                    }
-                ],
+                Messages = turns.Select(turn => new Message
+                {
+                    Role = turn.Role == "user" ? ConversationRole.User : ConversationRole.Assistant,
+                    Content = [new ContentBlock { Text = turn.Text.Trim() }]
+                }).ToList(),
                 InferenceConfig = new InferenceConfiguration
                 {
                     MaxTokens = _maxOutputTokens,
