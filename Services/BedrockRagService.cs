@@ -33,8 +33,13 @@ public sealed class BedrockRagService(
     /// <param name="question">登録・同期済み文書へ問い合わせる質問。</param>
     /// <param name="cancellationToken">通信またはDB操作のキャンセル通知。</param>
     /// <returns>回答と参照元、または失敗理由を格納した結果のタスク。</returns>
-    /// <remarks>会話セッションは引き継がない。呼び出し元のキャンセルは伝播する。</remarks>
-    public async Task<BedrockRagResult> AskAsync(string question, CancellationToken cancellationToken = default)
+    /// <remarks>単発問い合わせ用。会話の継続にはセッションIDを受け取るオーバーロードを使用する。</remarks>
+    public Task<BedrockRagResult> AskAsync(string question, CancellationToken cancellationToken = default) =>
+        AskAsync(question, null, cancellationToken);
+
+    /// <summary>AWSが返したセッションIDを再利用し、前の質問を踏まえて検索・回答する。</summary>
+    public async Task<BedrockRagResult> AskAsync(string question, string? sessionId,
+        CancellationToken cancellationToken = default)
     {
         // 入力不備があれば、課金対象のAPI呼び出しを行わない。
         // error：入力や設定の検証で得た失敗理由の案内文。
@@ -59,6 +64,8 @@ public sealed class BedrockRagService(
             // 登録済みナレッジベースの検索と回答生成を一括で依頼する。
             var response = await client.RetrieveAndGenerateAsync(new RetrieveAndGenerateRequest
             {
+                // 初回は未指定。以降はAWS発行のIDを使用し、アプリ側でIDを生成しない。
+                SessionId = sessionId,
                 // 質問の前後の空白を除去し、検索・回答生成に渡す入力本文を設定する。
                 Input = new RetrieveAndGenerateInput { Text = question.Trim() },
                 // 検索方式と、検索から回答生成までに使う設定をまとめる。
@@ -129,7 +136,7 @@ public sealed class BedrockRagService(
                 }
             }
             // 回答本文と整理した参照元一覧を、成功結果として返す。
-            return new BedrockRagResult(true, response.Output.Text, null, sources);
+            return new BedrockRagResult(true, response.Output.Text, null, sources, response.SessionId);
         }
         // exception：API呼び出しや応答解析で発生した例外。種類やエラーコードで案内内容を判断する。
         // AWSサービス側のエラーは、内部の例外本文を出さずに権限・設定・利用制限などの案内へ変換する。
@@ -139,6 +146,7 @@ public sealed class BedrockRagService(
             {
                 "AccessDeniedException" => "RAGの実行権限がありません。認証先のbedrock:RetrieveAndGenerate・Retrieve・InvokeModel権限を確認してください。",
                 "ResourceNotFoundException" => "ナレッジベースまたはモデルが見つかりません。東京リージョンと設定を確認してください。",
+                "ValidationException" when sessionId is not null => "RAGの会話継続要求が受理されませんでした。AWSセッションの期限切れや設定変更の可能性があります。履歴は残したまま、新規チャットを開始してください。",
                 "ValidationException" => "RAGの設定が受理されませんでした。ナレッジベース・モデルARN・対応リージョンを確認してください。",
                 "ThrottlingException" or "ServiceQuotaExceededException" => "AWSの利用上限に達しました。時間をおいて再実行してください。",
                 "ExpiredTokenException" or "UnrecognizedClientException" => "AWSの認証情報が無効または期限切れです。AWSプロファイルのログインを更新してください。",
@@ -176,7 +184,8 @@ public sealed record BedrockRagSource(int CitationNumber, string FileName, strin
 /// <param name="Answer">生成した回答。</param>
 /// <param name="ErrorMessage">失敗時の案内文。</param>
 /// <param name="Sources">回答の参照元一覧。</param>
-public sealed record BedrockRagResult(bool IsSuccess, string? Answer, string? ErrorMessage, IReadOnlyList<BedrockRagSource> Sources)
+/// <param name="SessionId">次の質問へ引き継ぐAWS発行の会話セッションID。</param>
+public sealed record BedrockRagResult(bool IsSuccess, string? Answer, string? ErrorMessage, IReadOnlyList<BedrockRagSource> Sources, string? SessionId = null)
 {
     /// <summary>参照元を持たないRAG失敗結果を作成する。</summary>
     /// <param name="message">失敗理由の案内文。</param>

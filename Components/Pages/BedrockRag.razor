@@ -1,96 +1,235 @@
 @page "/bedrock-rag"
+@page "/bedrock-rag/{ConversationId:guid}"
 @rendermode InteractiveServer
 @implements IDisposable
 @using OMMS.Services
-@inject BedrockRagService RagService
+@using OMMS.Models
+@using OMMS.Db.dao
+@inject BedrockRagService ChatService
+@inject BedrockRagConversationDao ConversationDao
+@inject NavigationManager Navigation
 
 <PageTitle>Bedrock RAG | OMMS</PageTitle>
-<h1>Bedrock RAG</h1>
-<p>登録・同期済みの文書を検索し、根拠に基づく回答を生成します。</p>
-<p class="text-body-secondary">初期設定：Nova 2 Lite（GLOBAL推論）。処理先は日本国内に限定されません。</p>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="mb-1">Bedrock RAG</h1>
+        <p class="mb-0 text-body-secondary">会話履歴は最終更新から3日間、OMMSのデータベースに保存されます。</p>
+    </div>
+    <div>
+        <button class="btn btn-outline-secondary me-2" disabled="@isSending" @onclick="OpenHistory">履歴を見る</button>
+        <button class="btn btn-primary" disabled="@isSending" @onclick="NewChat">新規チャット</button>
+    </div>
+</div>
+
 <div class="alert alert-info">
-    送信ごとにAWSの検索・AI生成の従量料金が発生します。自動再送は行いません。
-    文書の追加・同期はAWSコンソールで行ってください。
+    登録・同期済みの文書を検索し、根拠に基づいて回答します。送信ごとにAWSの検索・生成料金が発生します。
+    文書の追加・同期はAWSコンソールで行ってください。自動再送は行いません。
 </div>
-<div class="mb-3">
-    <label for="bedrock-rag-question" class="form-label">質問</label>
-    <textarea id="bedrock-rag-question" class="form-control" rows="4"
-              maxlength="@ChatInputPolicy.MaxLength" @bind="question" disabled="@isLoading"
-              placeholder="例：登録文書に記載されているケーブルの種類を教えて"></textarea>
-    <div class="form-text">評価用データで利用してください。質問・回答はこの機能の履歴やアプリログには保存しません。</div>
-</div>
-<button class="btn btn-primary mb-4" @onclick="AskAsync" disabled="@(isLoading || string.IsNullOrWhiteSpace(question))">
-    @(isLoading ? "検索・回答を生成中..." : "文書を検索して回答する")
-</button>
-@* 失敗理由を取得した場合だけエラーを表示する。 *@
-@* error：検索結果から取得した失敗理由の案内文。 *@
-@if (result?.ErrorMessage is { } error)
-{
-    <div class="alert alert-danger" role="alert">@error</div>
-}
-@* 成功時だけ回答と参照元を表示する。 *@
-@if (result is { IsSuccess: true })
-{
-    <section class="card mb-3" aria-label="回答">
-        <div class="card-header">回答</div>
-        <div class="card-body" style="white-space: pre-wrap;">@result.Answer</div>
-    </section>
-    <h2 class="h4">参照元</h2>
-    @* 成功でも参照元がない場合は、原本確認を促す。 *@
-    @if (result.Sources.Count == 0)
-    {
-        <p class="text-warning">参照元が返されませんでした。回答を原本で確認してください。</p>
-    }
-    @* source：回答の根拠となった参照文書1件。 *@
-    @foreach (var source in result.Sources)
-    {
-        <details class="card mb-2">
-            <summary class="card-header">参照 @source.CitationNumber：@source.FileName</summary>
-            <div class="card-body">
-                <p><strong>回答の該当箇所</strong></p>
-                <p style="white-space: pre-wrap;">@source.AnswerPart</p>
-                <p><strong>根拠となる文書の抜粋</strong></p>
-                <p style="white-space: pre-wrap;">@source.Excerpt</p>
-                <small class="text-body-secondary">保存先：@source.S3Uri</small>
-            </div>
-        </details>
-    }
-}
+<p class="text-body-secondary">初期設定：Nova 2 Lite（GLOBAL推論）。処理先は日本国内に限定されません。</p>
+<p class="small text-body-secondary">AWSの会話セッションが使えなくなった場合は、新規チャットを開始してください。保存済みの履歴は引き続き閲覧できます。</p>
 
-@code {
-    /// <summary>文書検索または回答生成へ送る質問文。</summary>
-    private string question = "";
-    /// <summary>読込・回答生成・解析の処理中かを示す表示制御フラグ。</summary>
-    private bool isLoading;
-    /// <summary>サービスの処理結果。成功データや失敗理由を画面へ反映する。</summary>
-    private BedrockRagResult? result;
-    /// <summary>画面終了時に、実行中のRAG問い合わせを取り消す通知元。</summary>
-    private readonly CancellationTokenSource lifetime = new();
-
-    /// <summary>文書検索と回答生成を依頼し、結果を表示する。</summary>
-    /// <returns>処理の完了を表すタスク。</returns>
-    /// <remarks>引数はありません。画面破棄によるキャンセルはエラー表示しない。</remarks>
-    private async Task AskAsync()
+@if (!string.IsNullOrWhiteSpace(pageError))
+{
+    <div class="alert alert-danger" role="alert">@pageError</div>
+}
+@if (pendingSave is not null)
+{
+    <div class="alert alert-warning">
+        回答は取得できましたが、履歴に保存できていません。再試行は保存だけを行い、AWSへ再送信しません。
+        <button class="btn btn-outline-secondary ms-2" disabled="@isSending" @onclick="RetrySaveAsync">保存を再試行</button>
+    </div>
+}
+<div class="chat-panel mb-3" aria-live="polite">
+    @if (isLoading)
     {
-        // 処理中または空入力なら、追加の検索を開始しない。
-        if (isLoading || string.IsNullOrWhiteSpace(question)) return;
-        isLoading = true;
-        result = null;
-        try
+        <div class="text-center text-body-secondary py-5">履歴を読み込み中...</div>
+    }
+    else if (messages.Count == 0)
+    {
+        <div class="text-center text-body-secondary py-5">質問を入力して新しい会話を始めてください。</div>
+    }
+    else
+    {
+        @foreach (var message in messages)
         {
-            // 画面の生存期間に紐付くキャンセル通知を渡して検索し、回答と参照元を受け取る。
-            result = await RagService.AskAsync(question, lifetime.Token);
+            <div class="chat-row @(message.Role == "user" ? "chat-row-user" : "chat-row-model")">
+                <div class="chat-bubble @(message.Role == "user" ? "chat-bubble-user" : "chat-bubble-model")">
+                    <div class="chat-role">@(message.Role == "user" ? "あなた" : "Bedrock")</div>
+                    <div class="chat-text">@message.Text</div>
+                    @if (message.Role == "assistant")
+                    {
+                        <div class="mt-3">
+                            <strong>参照元</strong>
+                            @if (message.Sources.Count == 0)
+                            {
+                                <p class="text-warning mb-0">参照元が返されませんでした。回答を原本で確認してください。</p>
+                            }
+                            @foreach (var source in message.Sources)
+                            {
+                                <details class="border rounded p-2 mt-2">
+                                    <summary>参照 @source.CitationNumber：@source.FileName</summary>
+                                    <p class="mt-2 mb-1"><strong>回答の該当箇所</strong></p>
+                                    <div class="chat-text">@source.AnswerPart</div>
+                                    <p class="mt-2 mb-1"><strong>根拠となる文書の抜粋</strong></p>
+                                    <div class="chat-text">@source.Excerpt</div>
+                                    <small class="text-body-secondary">保存先：@source.S3Uri</small>
+                                </details>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
         }
-        // 画面を閉じたことによるキャンセルは、利用者へエラーを表示せず終了する。
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        finally { isLoading = false; }
     }
+</div>
+<div class="card">
+    <div class="card-body">
+        <label for="bedrock-message" class="form-label">メッセージ</label>
+        <textarea id="bedrock-message" class="form-control" rows="4"
+                  maxlength="@ChatInputPolicy.MaxLength" @bind="userMessage"
+                  disabled="@(isSending || isLoading || unavailable || pendingSave is not null)"
+                  placeholder="登録文書への質問を入力してください"></textarea>
+        <div class="form-text">AWSのセッションで前の質問を踏まえて検索します。質問・回答・参照元を履歴に保存し、本文はアプリログには記録しません。</div>
+        <button class="btn btn-primary mt-3" @onclick="SendAsync"
+                disabled="@(isSending || isLoading || unavailable || pendingSave is not null)">
+            @(isSending ? "処理中..." : "送信")
+        </button>
+    </div>
+</div>
+@code {
+    [Parameter] public Guid? ConversationId { get; set; }
+    private readonly List<BedrockRagTurn> messages = [];
+    private string userMessage = "";
+    private string? pageError;
+    private string? sessionId;
+    private Guid? loadedId;
+    private bool initialized, isLoading, isSending, unavailable;
+    private CancellationTokenSource lifetime = new();
+    private PendingSave? pendingSave;
+    private sealed record PendingSave(Guid ConversationId, Guid ExchangeId, string Question, BedrockRagResult Result, bool Create);
 
-    /// <summary>画面終了時に実行中の問い合わせをキャンセルし、通知元を破棄する。</summary>
-    /// <remarks>引数はありません。戻り値はありません。</remarks>
-    public void Dispose()
+    protected override async Task OnParametersSetAsync()
     {
+        if (initialized && loadedId == ConversationId) return;
+        initialized = true;
+        loadedId = ConversationId;
         lifetime.Cancel();
         lifetime.Dispose();
+        lifetime = new();
+        var token = lifetime.Token;
+        messages.Clear();
+        userMessage = "";
+        pageError = null;
+        sessionId = null;
+        pendingSave = null;
+        unavailable = false;
+        isSending = false;
+        isLoading = ConversationId.HasValue;
+        if (!ConversationId.HasValue) return;
+        try
+        {
+            var detail = await ConversationDao.GetAsync(ConversationId.Value, token);
+            token.ThrowIfCancellationRequested();
+            if (detail is null)
+            {
+                unavailable = true;
+                pageError = "指定した会話は見つからないか、保存期間を過ぎています。新規チャットを開始してください。";
+            }
+            else { messages.AddRange(detail.Messages); sessionId = detail.SessionId; }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                unavailable = true;
+                pageError = "会話履歴を読み込めませんでした。データベース接続を確認してください。";
+            }
+        }
+        finally { if (!token.IsCancellationRequested) isLoading = false; }
     }
+
+    private async Task SendAsync()
+    {
+        if (isSending || isLoading || unavailable || pendingSave is not null) return;
+        if (ChatInputPolicy.Validate(userMessage) is { } error) { pageError = error; return; }
+        var token = lifetime.Token;
+        var question = userMessage.Trim();
+        var id = ConversationId ?? Guid.NewGuid();
+        var create = !ConversationId.HasValue;
+        isSending = true;
+        pageError = null;
+        try
+        {
+            // 存在しない・期限切れの履歴に対して課金対象の生成を行わない。
+            if (!create && await ConversationDao.GetAsync(id, token) is null)
+            {
+                unavailable = true;
+                pageError = "会話が削除済み、または保存期間を過ぎています。新規チャットを開始してください。";
+                return;
+            }
+            if (!create && string.IsNullOrWhiteSpace(sessionId))
+            {
+                unavailable = true;
+                pageError = "AWSの会話セッションを取得できません。新規チャットを開始してください。";
+                return;
+            }
+            var result = await ChatService.AskAsync(question, sessionId, token);
+            token.ThrowIfCancellationRequested();
+            if (!result.IsSuccess) { pageError = result.ErrorMessage; return; }
+            messages.Add(new("user", question, []));
+            messages.Add(new("assistant", result.Answer!, result.Sources));
+            userMessage = "";
+            if (string.IsNullOrWhiteSpace(result.SessionId))
+            {
+                unavailable = true;
+                pageError = "回答は取得できましたが、AWSの会話セッションが返されませんでした。新規チャットを開始してください。この回答は履歴に保存されていません。";
+                return;
+            }
+            sessionId = result.SessionId;
+            pendingSave = new(id, Guid.NewGuid(), question, result, create);
+            await SavePendingAsync(token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!token.IsCancellationRequested)
+                pageError = pendingSave is null ? "送信処理に失敗しました。接続状況を確認してください。" : "会話を保存できませんでした。データベース接続を確認してください。";
+        }
+        finally { if (!token.IsCancellationRequested) isSending = false; }
+    }
+
+    private async Task RetrySaveAsync()
+    {
+        if (isSending || pendingSave is null) return;
+        var token = lifetime.Token;
+        isSending = true;
+        pageError = null;
+        try { await SavePendingAsync(token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { if (!token.IsCancellationRequested) pageError = "会話を保存できませんでした。データベース接続を確認してください。"; }
+        finally { if (!token.IsCancellationRequested) isSending = false; }
+    }
+
+    private async Task SavePendingAsync(CancellationToken token)
+    {
+        if (pendingSave is not { } pending) return;
+        await ConversationDao.SaveExchangeAsync(pending.ConversationId, pending.ExchangeId,
+            pending.Question, pending.Result.Answer!, pending.Create, pending.Result.SessionId!, pending.Result.Sources, token);
+        token.ThrowIfCancellationRequested();
+        pendingSave = null;
+        if (pending.Create)
+        {
+            // 保存直後の再読込を避け、回答と参照元を保持してURLだけを変更する。
+            loadedId = pending.ConversationId;
+            Navigation.NavigateTo($"/bedrock-rag/{pending.ConversationId}", replace: true);
+        }
+    }
+    private async Task NewChat()
+    {
+        if (ConversationId.HasValue) Navigation.NavigateTo("/bedrock-rag");
+        else { initialized = false; await OnParametersSetAsync(); }
+    }
+    private void OpenHistory() => Navigation.NavigateTo("/bedrock-rag-history");
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
 }

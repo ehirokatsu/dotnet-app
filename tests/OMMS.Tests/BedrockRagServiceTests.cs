@@ -80,6 +80,44 @@ public sealed class BedrockRagServiceTests
     }
 
     [Fact]
+    public async Task FollowUp_ReusesAwsSession_AndReturnsNextSession()
+    {
+        var client = DispatchProxy.Create<IAmazonBedrockAgentRuntime, RagProxy>();
+        var proxy = (RagProxy)client;
+        proxy.Response = new RetrieveAndGenerateResponse
+        {
+            Output = new RetrieveAndGenerateOutput { Text = "最初の回答" }, SessionId = "aws-session-one"
+        };
+        var service = new BedrockRagService(() => client, Config());
+        var first = await service.AskAsync("対象の資料を探して");
+        Assert.Null(proxy.Request!.SessionId);
+        Assert.Equal("aws-session-one", first.SessionId);
+        proxy.Response = new RetrieveAndGenerateResponse
+        {
+            Output = new RetrieveAndGenerateOutput { Text = "続きの回答" }, SessionId = "aws-session-one"
+        };
+        var next = await service.AskAsync("その資料を詳しく", first.SessionId);
+        Assert.True(next.IsSuccess);
+        Assert.Equal(first.SessionId, proxy.Request!.SessionId);
+        Assert.Equal("その資料を詳しく", proxy.Request.Input.Text);
+        Assert.Equal(2, proxy.RequestCount);
+    }
+
+    [Fact]
+    public async Task UnusableSession_IsNotSilentlyResetOrRetried()
+    {
+        var client = DispatchProxy.Create<IAmazonBedrockAgentRuntime, RagProxy>();
+        var proxy = (RagProxy)client;
+        proxy.Error = new AmazonBedrockAgentRuntimeException("private session information") { ErrorCode = "ValidationException" };
+        var result = await new BedrockRagService(() => client, Config()).AskAsync("その続きを教えて", "old-session");
+        Assert.False(result.IsSuccess);
+        Assert.Contains("新規チャット", result.ErrorMessage);
+        Assert.DoesNotContain("private", result.ErrorMessage);
+        Assert.Equal("old-session", proxy.Request!.SessionId);
+        Assert.Equal(1, proxy.RequestCount);
+    }
+
+    [Fact]
     public async Task MissingCredentials_ReturnsGuidanceWithoutLeakingException()
     {
         var result = await new BedrockRagService(

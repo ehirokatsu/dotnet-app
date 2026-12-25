@@ -20,6 +20,7 @@ builder.Services.AddTransient<UserDao>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddTransient<GeminiConversationDao>();
 builder.Services.AddTransient<BedrockConversationDao>();
+builder.Services.AddTransient<BedrockRagConversationDao>();
 // Gemini向けサービスには管理されたHttpClientを注入する。
 builder.Services.AddHttpClient<AIService>();
 builder.Services.AddHttpClient<GeminiChatService>();
@@ -66,6 +67,9 @@ using (var scope = app.Services.CreateScope())
     var bedrockConversationDao = scope.ServiceProvider.GetRequiredService<BedrockConversationDao>();
     await bedrockConversationDao.EnsureTablesAsync();
     await bedrockConversationDao.DeleteExpiredAsync();
+    var ragConversationDao = scope.ServiceProvider.GetRequiredService<BedrockRagConversationDao>();
+    await ragConversationDao.EnsureTablesAsync();
+    await ragConversationDao.DeleteExpiredAsync();
 }
 
 // 2. HTTPリクエストパイプラインの設定
