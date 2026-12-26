@@ -11,22 +11,20 @@ GLOBALの処理先は日本国内に限定されません。国内限定が必�
 
 ## 認証
 
-チャットの `AWS_BEARER_TOKEN_BEDROCK` はAgents for Amazon Bedrock Runtimeでは使用できません。
-AWS SDKの認証チェーンで利用できるログインプロファイルや一時認証情報をサーバー側に設定します。
-現在の構成ではAWSSDK.Signinを参照し、AWS CLIのログイン認証を利用します。同じターミナルで起動してください。
+通常チャット・RAGともに、IAM Roles Anywhereの `omms-anywhere` プロファイルを使用します。
+`Properties/launchSettings.json` のhttp/httpsプロファイルで `AWS_PROFILE` を指定し、古いBedrock Bearerトークンは空にしています。
+AWS SDKが `~/.aws/config` の `credential_process` を使い、証明書でOMMS専用ロールの一時認証情報を取得・更新します。
 
 ```sh
-unset AWS_BEARER_TOKEN_BEDROCK
-aws login --profile omms-rag
-export AWS_PROFILE=omms-rag
+aws sts get-caller-identity --profile omms-anywhere
 dotnet run --launch-profile http
 ```
 
-CLI・ログインプロファイルが未設定なら別途準備が必要です。
-セッションは最大12時間で、期限後は再ログインします。Safariで400エラーになる場合は、CLIが今回表示した新しいURLを同じサーバー上のChromeで開き、CLIは待機させてください。
-資格情報や秘密鍵をappsettings、ソース、Git、ブラウザへ保存しないでください。
-実行主体にはRetrieveAndGenerate、対象KBのRetrieve、対象モデル・推論プロファイルのInvokeModelが必要です。
-KB専用サービスロールと、オンプレミスアプリの実行主体は別です。
+初期設定がない別の端末では、[Roles Anywhereの運用手順](aws-roles-anywhere.md)に従い、管理者がプロファイルを準備してください。
+元の `omms-rag` は管理作業用の対話ログインとして残しています。アプリの日常運用には使いません。
+秘密鍵・証明書・認証キャッシュはリポジトリの外に置きます。公開鍵の証明書だけをAWSの信頼アンカーへ登録します。
+実行ロールは対象KBのRetrieveとRetrieveAndGenerate、設定されたNovaモデルのInvokeModelを許可します。
+KB専用サービスロールと、OMMSの実行ロールは別です。
 
 公式：
 - https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-use.html

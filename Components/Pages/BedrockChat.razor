@@ -22,28 +22,14 @@
 </div>
 
 <details class="card mb-4">
-    <summary class="card-header">認証が切れたときの更新手順（サーバー管理者向け）</summary>
+    <summary class="card-header">AWS認証について（サーバー管理者向け）</summary>
     <div class="card-body">
-        <p>AWSログインのセッションは最大12時間です。期限が切れたら、OMMSを動かしているサーバーのターミナルで更新してください。ブラウザを使う端末ごとの設定は不要です。</p>
-        <ol>
-            <li class="mb-3">OMMSを起動しているターミナルで <kbd>Control</kbd>＋<kbd>C</kbd> を押して停止します。</li>
-            <li class="mb-3">
-                古いAPIキーの環境変数を外し、AWSへ再ログインします。AWS上のAPIキーは削除されません。
-                <pre class="bg-body-tertiary border rounded p-3 mt-2"><code>unset AWS_BEARER_TOKEN_BEDROCK
-aws login --profile omms-rag</code></pre>
-            </li>
-            <li class="mb-3">Safariで400エラーが出たら、ターミナルに今回表示された新しいURL全体をコピーし、同じサーバー上のChromeで開きます。ログインが完了するまでターミナルは待機させ、Control＋Cは押さないでください。認証用URLやキーをチャットに貼り付ける必要はありません。</li>
-            <li class="mb-3">ブラウザに認証成功が表示されたら、そのタブを閉じます。</li>
-            <li class="mb-3">
-                同じターミナルでプロファイルを指定し、OMMSを起動します。フォルダを移動した場合はパスを読み替えてください。
-                <pre class="bg-body-tertiary border rounded p-3 mt-2"><code>export AWS_PROFILE=omms-rag
-cd /Users/hiro/Documents/git-hub/dotnet-app
-dotnet run --launch-profile http</code></pre>
-            </li>
-            <li class="mb-3"><code>Now listening on: http://localhost:5243</code> が表示されたら、この画面を再読み込みします。このメッセージをコマンドとして入力する必要はありません。</li>
-            <li>接続確認として「接続成功とだけ答えて」を1回送信します。質問の送信には通常のAI利用料金が発生します。</li>
-        </ol>
-        <p class="small text-body-secondary mb-0">認証更新だけではAIの回答生成は実行されません。ログイン条件によっては12時間より早く期限が切れる場合があります。</p>
+        <p>通常の起動ではIAM Roles Anywhereの証明書認証を利用します。一時認証情報はAWS SDKが期限前に更新するため、定期的なブラウザログインは不要です。</p>
+        <p>起動コマンド：</p>
+        <pre class="bg-body-tertiary border rounded p-3"><code>dotnet run --launch-profile http</code></pre>
+        <p>認証エラーの場合は、OMMSを動かしているサーバーで次のコマンドを実行し、専用ロールで接続できるか確認してください。</p>
+        <pre class="bg-body-tertiary border rounded p-3"><code>aws sts get-caller-identity --profile omms-anywhere</code></pre>
+        <p class="small text-body-secondary mb-0">証明書自体の更新は別途必要です。証明書の期限・秘密鍵のファイル権限・AWS側のロール設定を確認してください。秘密鍵や一時認証情報をチャットへ貼り付けないでください。</p>
     </div>
 </details>
 
