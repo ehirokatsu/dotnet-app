@@ -1,5 +1,9 @@
 # OMMSのIAM Roles Anywhere認証
 
+## 認証シーケンスの解説資料
+
+[OMMSのAWS認証設計（PowerPoint）](aws-authentication-sequence.pptx) に、全体のシーケンス図、AWS・Mac・OMMSの担当範囲、対応するコード、一時認証情報の更新、障害時の確認方法をまとめています。実装基準はコミット `aae220c` です。補足説明と出典は各スライドのノートに記載しています。
+
 ## 構成
 
 通常チャット・RAGは、Mac miniの証明書でAWSの一時認証情報を取得します。
