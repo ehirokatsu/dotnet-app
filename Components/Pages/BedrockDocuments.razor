@@ -1,0 +1,242 @@
+@page "/bedrock-documents"
+@rendermode InteractiveServer
+@implements IDisposable
+@using OMMS.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject BedrockDocumentService Documents
+
+<PageTitle>RAG参照資料 | OMMS</PageTitle>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div><h1 class="mb-1">RAG参照資料</h1><p class="text-body-secondary mb-0">検索に使う原本を管理します。</p></div>
+    <a class="btn btn-outline-secondary" href="bedrock-rag">RAGチャットへ</a>
+</div>
+<div class="alert alert-info">
+    資料を追加・削除したら「検索に反映（同期）」を押してください。同期にはAWSの取り込み・埋め込み等の料金が発生します。
+    同期完了後も、検索結果へ反映するまで少し時間がかかる場合があります。
+</div>
+@if (error is not null) { <div class="alert alert-danger" role="alert">@error</div> }
+@if (notice is not null) { <div class="alert alert-success" role="status">@notice</div> }
+
+@* S3原本の保存とKBへの取り込みは別処理なので、同期状態と開始操作を独立して表示する。 *@
+<section class="card mb-4" aria-label="検索への反映">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <h2 class="h5">検索への反映</h2>
+                <div aria-live="polite">最終同期：@(sync?.Label ?? "確認中")</div>
+                @if (sync?.UpdatedAt is { } updated) { <small class="text-body-secondary">更新：@updated.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")</small> }
+            </div>
+            <div>
+                <button class="btn btn-outline-secondary me-2" disabled="@busy" @onclick="() => RefreshAsync()">状態・一覧を更新</button>
+                <button class="btn btn-primary" disabled="@(busy || !ready || sync is null || sync.Running)" @onclick="SyncAsync">検索に反映（同期）</button>
+            </div>
+        </div>
+        @if (sync?.NeedsSync == true)
+        {
+            <p class="text-warning mt-2 mb-0">未反映の変更、または同期の失敗があります。同期してから状態を更新してください。</p>
+        }
+        @if (sync?.Running == true)
+        {
+            <p class="mt-2 mb-0">同期中は追加・削除できません。「状態・一覧を更新」で完了を確認してください。</p>
+        }
+        @if (sync?.FailedDocuments > 0)
+        {
+            <p class="text-danger mt-2 mb-0">取り込みに失敗した資料：@sync.FailedDocuments 件。ファイル形式・内容を確認し、必要ならAWS側の同期詳細を確認してください。</p>
+        }
+    </div>
+</section>
+
+@* 選択時は検証とプレビューだけを行い、アップロードボタンで初めてS3へ保存する。 *@
+<section class="card mb-4" aria-label="資料のアップロード">
+    <div class="card-body">
+        <h2 class="h5">資料を追加</h2>
+        <label class="form-label" for="rag-document-upload">ファイル（1件ずつ、20MB以内）</label>
+        <InputFile id="rag-document-upload" class="form-control" OnChange="SelectFile" accept="@BedrockDocumentPolicy.Accept"
+                   disabled="@(busy || !ready || sync?.Running == true)" @key="inputVersion" />
+        <div class="form-text">PDF、TXT、Markdown、CSV、DOCX、XLSX。同名の資料も別の原本として追加します。</div>
+        <label class="form-label mt-3" for="rag-text-encoding">テキストの文字コード（TXT・Markdown・CSV）</label>
+        <select id="rag-text-encoding" class="form-select" value="@textEncoding" @onchange="ChangeEncodingAsync"
+                disabled="@(busy || selected is null || !BedrockTextEncoding.IsText(selected.Name))">
+            @foreach (var choice in BedrockTextEncoding.Choices)
+            {
+                <option value="@choice.Key">@choice.Value</option>
+            }
+        </select>
+        <div class="form-text">通常は自動判別です。文字化けする場合は文字コードを指定してください。テキストはUTF-8へ変換して保存し、ダウンロードも変換後の内容になります。</div>
+        @if (prepared?.Preview is { } preview)
+        {
+            <div class="mt-3">
+                <strong>プレビュー</strong><span class="ms-2 small text-body-secondary">読み込み：@prepared.EncodingLabel ／ 保存：UTF-8</span>
+                <pre class="border rounded bg-light p-3 mt-2 text-break" style="white-space:pre-wrap;max-height:18rem;overflow:auto">@preview</pre>
+                <div class="form-text">文字が正しく表示されていることを確認してアップロードしてください。</div>
+            </div>
+        }
+        <button class="btn btn-primary mt-3" disabled="@(busy || !ready || prepared is null || sync?.Running == true)" @onclick="UploadAsync">アップロード</button>
+    </div>
+</section>
+
+@* 同名資料を区別できるよう、原本名と保存先を確認してから削除を確定する。 *@
+@if (pendingDelete is { } deleting)
+{
+    <div class="alert alert-warning" role="alert">
+        <p><strong>「@deleting.Name」を削除しますか？</strong></p>
+        <p class="small">この画面からは元に戻せません。原本を削除したあと、同期して検索対象から除外します。保存済み会話の回答・抜粋は残ります。
+            同名資料がある場合は、下の保存先を確認してください。</p>
+        <p class="small text-break">@deleting.Key</p>
+        <button class="btn btn-danger me-2" disabled="@busy" @onclick="DeleteAsync">この資料を削除</button>
+        <button class="btn btn-outline-secondary" disabled="@busy" @onclick="() => pendingDelete = null">キャンセル</button>
+    </div>
+}
+
+@* この一覧はS3の原本一覧。検索索引への取り込み成否は上部の同期状態で確認する。 *@
+<h2 class="h5">原本一覧</h2>
+<p class="small text-body-secondary">この一覧は保存されている原本です。検索への反映状況は上の同期状態を確認してください。
+    PDF・画像・テキストは別タブで閲覧、Word・Excel・PowerPoint等はダウンロードして開きます。</p>
+@if (busy) { <p role="status">処理中...</p> }
+@if (ready && files.Count == 0) { <p class="text-body-secondary">このページに対応形式の原本はありません。</p> }
+<div class="table-responsive">
+    <table class="table align-middle">
+        <thead><tr><th>資料名</th><th>サイズ</th><th>更新日時</th><th>操作</th></tr></thead>
+        <tbody>
+        @foreach (var file in files)
+        {
+            <tr @key="file.Key">
+                <td class="text-break">@file.Name<details class="small text-body-secondary"><summary>保存先</summary>@file.Key</details></td>
+                <td class="text-nowrap">@((file.Size / 1024d).ToString("N1")) KB</td>
+                <td class="text-nowrap">@file.Modified?.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                <td class="text-nowrap">
+                    <a class="btn btn-sm btn-outline-primary me-1" href="@FileUrl(file, false)" target="_blank" rel="noopener noreferrer">@(BedrockDocumentPolicy.Inline(file.Name) ? "閲覧" : "開く")</a>
+                    <a class="btn btn-sm btn-outline-secondary me-1" href="@FileUrl(file, true)">ダウンロード</a>
+                    <button class="btn btn-sm btn-outline-danger" disabled="@(busy || sync?.Running == true)" @onclick="() => pendingDelete = file">削除</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<div class="d-flex gap-2">
+    <button class="btn btn-outline-secondary" disabled="@(busy || continuation is null)" @onclick="() => RefreshAsync(reset: true)">先頭へ</button>
+    <button class="btn btn-outline-secondary" disabled="@(busy || nextToken is null)" @onclick="NextAsync">次のページ</button>
+</div>
+
+@code {
+    // lifetime：画面を離れたときに、ファイル読み取りやAWS・DB操作へ中断を通知する。
+    private readonly CancellationTokenSource lifetime = new();
+    // files・sync：現在ページのS3原本一覧と、最後に取得した同期状態。
+    private IReadOnlyList<BedrockDocument> files = [];
+    private BedrockDocumentSync? sync;
+    // selected・prepared：選択中の元ファイルと、プレビューで確認する検証・変換済みの全データ。
+    private IBrowserFile? selected;
+    private PreparedBedrockDocument? prepared;
+    // textEncoding：文字コードの選択値。変更時は元ファイルから再読み取りする。
+    private string textEncoding = "auto";
+    // pendingDelete：削除確認中の原本。確定時には一覧取得時のETagを使う。
+    private BedrockDocument? pendingDelete;
+    // error・notice：失敗・成功の案内。continuation・nextToken：現在ページと次ページのS3継続トークン。
+    private string? error, notice, continuation, nextToken;
+    // busy：画面操作の多重実行を防止。ready：一覧と同期状態の初回読み込みが完了しているか。
+    private bool busy, ready;
+    // inputVersion：保存成功後にInputFileを作り直し、選択済みファイルを画面から解除するキー。
+    private int inputVersion;
+
+    /// <summary>初期表示時にS3一覧と最新の同期状態を読み込む。</summary>
+    protected override Task OnInitializedAsync() => RefreshAsync();
+    /// <summary>保存先とETagをURLエンコードして、OMMS経由の閲覧・ダウンロードURLを組み立てる。</summary>
+    /// <param name="file">一覧に表示した原本。</param>
+    /// <param name="download">ダウンロードを明示する場合はtrue。</param>
+    private string FileUrl(BedrockDocument file, bool download) =>
+        $"bedrock-documents/file?key={Uri.EscapeDataString(file.Key)}&etag={Uri.EscapeDataString(file.ETag)}&download={download.ToString().ToLowerInvariant()}";
+
+    /// <summary>ファイル選択を保持し、保存前の検証とプレビューを開始する。</summary>
+    private Task SelectFile(InputFileChangeEventArgs args)
+    {
+        selected = args.File;
+        notice = null;
+        return PrepareSelectedAsync();
+    }
+
+    /// <summary>文字コードの選択を反映し、元ファイルからプレビューを作り直す。</summary>
+    private Task ChangeEncodingAsync(ChangeEventArgs args)
+    {
+        textEncoding = args.Value?.ToString() ?? "auto";
+        return PrepareSelectedAsync();
+    }
+
+    /// <summary>選択した原本を上限内で読み取り、保存前の検証・文字コード変換を実行する。</summary>
+    private Task PrepareSelectedAsync() => RunAsync(async () =>
+    {
+        // 前回の変換結果を破棄し、再検証に失敗した場合に古い内容を保存できないようにする。
+        prepared = null;
+        if (selected is not { } file) return;
+        BedrockDocumentPolicy.Validate(file.Name, file.Size);
+        // stream：ブラウザーが選択した元ファイル。明示した上限と画面のキャンセル通知を適用する。
+        await using var stream = file.OpenReadStream(BedrockDocumentPolicy.MaxUploadBytes, lifetime.Token);
+        prepared = await BedrockTextEncoding.PrepareAsync(file.Name, file.Size, stream, textEncoding, lifetime.Token);
+    });
+
+    /// <summary>画面操作を共通の実行中表示・例外案内・キャンセル処理で包む。</summary>
+    /// <param name="action">一覧更新・保存・削除・同期など、今回実行する非同期処理。</param>
+    private async Task RunAsync(Func<Task> action)
+    {
+        // 実行中の連続クリックを無視し、画面側で同じ処理を重ねて開始しない。
+        if (busy) return;
+        busy = true; error = null;
+        try { await action(); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { error = BedrockDocumentService.SafeError(ex); }
+        finally { busy = false; }
+    }
+
+    /// <summary>現在ページの一覧と同期状態を取得し、操作に使う表示データを更新する。</summary>
+    private async Task LoadAsync()
+    {
+        // 一覧か同期状態の取得に失敗した場合も、前回の成功データは参照できる。
+        // page：現在の継続トークンで取得した原本一覧と次ページの情報。
+        var page = await Documents.ListAsync(continuation, lifetime.Token);
+        files = page.Files; nextToken = page.NextToken;
+        sync = await Documents.GetSyncAsync(lifetime.Token);
+        ready = true;
+    }
+    /// <summary>表示中のページを再取得し、必要なら先頭ページに戻す。</summary>
+    /// <param name="reset">先頭から一覧を取得し直す場合はtrue。</param>
+    private Task RefreshAsync(bool reset = false) => RunAsync(async () =>
+    {
+        if (reset) continuation = null;
+        await LoadAsync();
+    });
+    /// <summary>S3が返した次ページの継続トークンで一覧を読み込む。</summary>
+    private Task NextAsync() => RunAsync(async () => { continuation = nextToken; await LoadAsync(); });
+    /// <summary>プレビューに使った検証済みデータを保存し、選択状態と一覧を更新する。</summary>
+    private Task UploadAsync() => RunAsync(async () =>
+    {
+        if (prepared is not { } file) return;
+        notice = null;
+        // 確認済みの全データを使う。テキストはUTF-8変換済みなので再判別による読み違いを防ぐ。
+        using var stream = new MemoryStream(file.Bytes);
+        await Documents.UploadAsync(file.Name, file.Bytes.LongLength, stream, "utf-8", lifetime.Token);
+        selected = null; prepared = null; inputVersion++; continuation = null;
+        notice = "原本を保存しました。「検索に反映（同期）」を押してください。";
+        await LoadAsync();
+    });
+    /// <summary>確認中の原本をETag付きで削除し、先頭ページと同期待ちの案内を更新する。</summary>
+    private Task DeleteAsync() => RunAsync(async () =>
+    {
+        if (pendingDelete is not { } file) return;
+        notice = null;
+        await Documents.DeleteAsync(file.Key, file.ETag, lifetime.Token);
+        pendingDelete = null; continuation = null;
+        notice = "原本を削除しました。「検索に反映（同期）」で検索対象から除外してください。";
+        await LoadAsync();
+    });
+    /// <summary>取り込みジョブの開始を依頼し、処理IDと最新状態を表示する。</summary>
+    private Task SyncAsync() => RunAsync(async () =>
+    {
+        notice = null;
+        // job：AWSが受け付けた取り込みジョブID。完了までは状態の再取得で確認する。
+        var job = await Documents.StartSyncAsync(lifetime.Token);
+        notice = $"検索への反映を開始しました（処理ID：{job}）。「状態・一覧を更新」で完了を確認してください。";
+        await LoadAsync();
+    });
+    /// <summary>画面の破棄時に進行中の処理をキャンセルし、通知元を破棄する。</summary>
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

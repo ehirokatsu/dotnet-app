@@ -1,5 +1,7 @@
 using Amazon;
 using Amazon.BedrockRuntime;
+using Amazon.BedrockAgent;
+using Amazon.S3;
 using Amazon.BedrockAgentRuntime;
 using OMMS.Components;
 using OMMS.Db.dao;
@@ -50,6 +52,26 @@ builder.Services.AddSingleton<Func<IAmazonBedrockAgentRuntime>>(serviceProvider 
 });
 builder.Services.AddTransient<BedrockRagService>();
 
+// 原本管理は同じ実行プロファイルを使い、AWSクライアントは操作時に生成する。
+// S3：原本の一覧・保存・取得・削除を担当する。認証はSDKのプロファイル設定から取得する。
+builder.Services.AddSingleton<Func<IAmazonS3>>(sp => () => new AmazonS3Client(new AmazonS3Config
+{
+    RegionEndpoint = RegionEndpoint.GetBySystemName(sp.GetRequiredService<IConfiguration>()["Bedrock:Region"] ?? "ap-northeast-1"),
+    MaxErrorRetry = 0, Timeout = TimeSpan.FromSeconds(60)
+}));
+// BedrockAgent：データソースの確認と取り込みジョブの開始・状態取得を担当する。
+builder.Services.AddSingleton<Func<IAmazonBedrockAgent>>(sp => () => new AmazonBedrockAgentClient(new AmazonBedrockAgentConfig
+{
+    RegionEndpoint = RegionEndpoint.GetBySystemName(sp.GetRequiredService<IConfiguration>()["Bedrock:Region"] ?? "ap-northeast-1"),
+    MaxErrorRetry = 0, Timeout = TimeSpan.FromSeconds(60)
+}));
+// 同じ変更記録DAOをインターフェースでも共有し、資料管理サービスの操作ロックもサーバー内で共有する。
+builder.Services.AddSingleton<BedrockDocumentStateDao>();
+builder.Services.AddSingleton<IBedrockDocumentChangeStore>(sp => sp.GetRequiredService<BedrockDocumentStateDao>());
+builder.Services.AddSingleton<BedrockDocumentService>();
+
+
+
 // app：設定とサービス登録を反映して構築したWebアプリ。
 var app = builder.Build();
 
@@ -70,6 +92,8 @@ using (var scope = app.Services.CreateScope())
     var ragConversationDao = scope.ServiceProvider.GetRequiredService<BedrockRagConversationDao>();
     await ragConversationDao.EnsureTablesAsync();
     await ragConversationDao.DeleteExpiredAsync();
+    // 原本を変更した事実を再起動後も保持できるよう、変更時刻の保存テーブルを用意する。
+    await scope.ServiceProvider.GetRequiredService<BedrockDocumentStateDao>().EnsureTableAsync();
 }
 
 // 2. HTTPリクエストパイプラインの設定
@@ -86,6 +110,8 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 // 静的ファイルとサーバー対話型のRazorコンポーネントを公開する。
+// 原本取得用ルートを公開する。S3のキー・ETagの検証は資料管理サービスで行う。
+app.MapBedrockDocumentEndpoints();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

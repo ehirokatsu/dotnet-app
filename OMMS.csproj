@@ -12,8 +12,10 @@
     <Compile Remove="tests/**/*.cs" />
     <Content Remove="tests/**" />
     <None Remove="tests/**" />
+    <PackageReference Include="AWSSDK.BedrockAgent" Version="4.1.100.1" />
     <PackageReference Include="AWSSDK.BedrockAgentRuntime" Version="4.0.106.2" />
     <PackageReference Include="AWSSDK.BedrockRuntime" Version="4.0.101.5" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageReference Include="AWSSDK.Signin" Version="4.1.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.10">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

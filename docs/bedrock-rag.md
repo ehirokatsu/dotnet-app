@@ -1,7 +1,7 @@
 # Bedrock RAG（評価用）
 
 `/bedrock-rag` は登録・同期済みのKnowledge Baseに `RetrieveAndGenerate` を送信します。
-原本のアップロード・同期・AWS権限変更はこの画面では行いません。
+原本のアップロード・閲覧・削除・同期は、[RAG参照資料管理](bedrock-documents.md)（`/bedrock-documents`）で行います。AWS権限変更は管理者の初期設定として行います。
 
 ## 設定
 
