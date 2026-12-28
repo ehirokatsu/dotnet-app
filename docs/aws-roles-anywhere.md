@@ -59,6 +59,8 @@ OMMS実行ロールにはIAM管理権限を付与していません。RAG参照�
 
 信頼ポリシーは、作成した信頼アンカーのARN・AWSアカウント・証明書のSubject CN・Issuer CNを条件にしています。
 実行権限は現在のJP/GLOBAL Nova 2 Lite推論プロファイルと、KB `H8NYQHXGSO` の検索に限定しています。
+現在のRAGは `Retrieve` と `Converse`（`InvokeModel` 権限）を使用し、AWSの会話セッションには依存しません。旧方式の `RetrieveAndGenerate` 権限は現在の処理では使用しません。
+
 `bedrock:RetrieveAndGenerate` 自体はリソースレベルの制限に対応していないため `Resource: "*"` と東京リージョン条件を指定し、`bedrock:Retrieve` とモデル実行権限を対象リソースに限定しています。
 RAGは生成前に推論プロファイル情報を取得するため、使用中のGLOBALプロファイルに対する `bedrock:GetInferenceProfile` も許可しています。
 モデルやKBを変更する場合は、管理者が権限ポリシーも更新する必要があります。

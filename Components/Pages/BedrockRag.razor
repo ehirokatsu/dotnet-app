@@ -8,8 +8,12 @@
 @inject BedrockRagService ChatService
 @inject BedrockRagConversationDao ConversationDao
 @inject NavigationManager Navigation
+@inject IJSRuntime JavaScript
+@inject BedrockRagConversationGate ConversationGate
 
 <PageTitle>Bedrock RAG | OMMS</PageTitle>
+@* 内部リンク・戻る操作と、再読込・タブを閉じる操作で未保存回答の破棄を確認する。 *@
+<NavigationLock ConfirmExternalNavigation="@(pendingSave is not null)" OnBeforeInternalNavigation="ConfirmInternalNavigationAsync" />
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
         <h1 class="mb-1">Bedrock RAG</h1>
@@ -27,11 +31,33 @@
     文書の追加・閲覧・削除は<a href="bedrock-documents">RAG参照資料</a>で行えます。資料の変更後は同期してください。自動再送は行いません。
 </div>
 <p class="text-body-secondary">初期設定：Nova 2 Lite（GLOBAL推論）。処理先は日本国内に限定されません。</p>
-<p class="small text-body-secondary">AWSの会話セッションが使えなくなった場合は、新規チャットを開始してください。保存済みの履歴は引き続き閲覧できます。</p>
+<p class="small text-body-secondary">会話回数での打ち切りはありません。保存期間内は日をまたいで再開できます。
+    送信する過去の会話は直近@(ChatService.ContextPolicy.HistoryExchanges) 往復・本文合計@(ChatService.ContextPolicy.MaxHistoryCharacters.ToString("N0")) 文字以内です。
+    古い内容を参照したいときは、対象や条件をもう一度質問に含めてください。</p>
+@if (CurrentHistory.Limited)
+{
+    <div class="alert alert-info" role="status">費用を抑えるため、次回送信する履歴は直近@(CurrentHistory.IncludedExchanges) 往復の上限内の内容です。
+        古い発言や長い本文の一部は送信対象外です。画面の保存済み履歴は短縮していません。</div>
+}
 
 @if (!string.IsNullOrWhiteSpace(pageError))
 {
     <div class="alert alert-danger" role="alert">@pageError</div>
+}
+@if (failedUsages.Count > 0)
+{
+    <div class="alert alert-warning" role="status">
+        <strong>この画面で失敗した送信のモデル利用量</strong>
+        @foreach (var usage in failedUsages)
+        {
+            <div>取得済み：入力 @(usage.InputTokens?.ToString("N0") ?? "不明") トークン・出力 @(usage.OutputTokens?.ToString("N0") ?? "不明") トークン ／ @usage.ModelCalls 回のモデル呼び出し。</div>
+            @if (usage.IsPartial)
+            {
+                <div>応答を受信できなかった呼び出しの利用量は不明です。取得済みの合計には含みません。</div>
+            }
+        }
+        <div class="small">検索用の埋め込み等は別料金です。この表示は保存履歴に含まず、画面移動・再読込で解除します。</div>
+    </div>
 }
 @if (pendingSave is not null)
 {
@@ -59,18 +85,27 @@
                     <div class="chat-text">@message.Text</div>
                     @if (message.Role == "assistant")
                     {
+                        @if (message.Notice is { } resultNotice)
+                        {
+                            <div class="alert alert-warning mt-2" role="status">@resultNotice</div>
+                        }
+                        @if (message.Usage is { } usage)
+                        {
+                            <div class="small text-body-secondary mt-2">モデル利用量（質問書き直し＋回答生成）：入力 @(usage.InputTokens?.ToString("N0") ?? "不明") トークン・出力 @(usage.OutputTokens?.ToString("N0") ?? "不明") トークン ／ @usage.ModelCalls 回のモデル呼び出し。
+                                検索用の埋め込み・ストレージ等の料金は別です。</div>
+                        }
                         <div class="mt-3">
-                            <strong>参照元</strong>
+                            <strong>今回検索した参照資料</strong>
                             @if (message.Sources.Count == 0)
                             {
-                                <p class="text-warning mb-0">参照元が返されませんでした。回答を原本で確認してください。</p>
+                                <p class="text-warning mb-0">今回取得した参照資料はありません。</p>
                             }
                             @foreach (var source in message.Sources)
                             {
                                 <details class="border rounded p-2 mt-2">
                                     <summary>参照 @source.CitationNumber：@source.FileName</summary>
-                                    <p class="mt-2 mb-1"><strong>回答の該当箇所</strong></p>
-                                    <div class="chat-text">@source.AnswerPart</div>
+                                    <p class="mt-2 mb-1"><strong>モデルがこの参照番号を付けた箇所</strong></p>
+                                    <div class="chat-text">@(string.IsNullOrWhiteSpace(source.AnswerPart) ? "回答中にこの番号の指定はありません。" : source.AnswerPart)</div>
                                     <p class="mt-2 mb-1"><strong>根拠となる文書の抜粋</strong></p>
                                     <div class="chat-text">@source.Excerpt</div>
                                     <small class="text-body-secondary">保存先：@source.S3Uri</small>
@@ -90,7 +125,9 @@
                   maxlength="@ChatInputPolicy.MaxLength" @bind="userMessage"
                   disabled="@(isSending || isLoading || unavailable || pendingSave is not null)"
                   placeholder="登録文書への質問を入力してください"></textarea>
-        <div class="form-text">AWSのセッションで前の質問を踏まえて検索します。質問・回答・参照元を履歴に保存し、本文はアプリログには記録しません。</div>
+        <div class="form-text">OMMSの直近の会話をAWSへ渡し、検索質問を作成してから資料を検索します。新規質問は通常1回、続きの質問は通常2回のモデル呼び出しです。
+            検索結果は最大@(ChatService.ContextPolicy.NumberOfResults) 件・抜粋合計@(ChatService.ContextPolicy.MaxContextCharacters.ToString("N0")) 文字、回答は最大@(ChatService.ContextPolicy.MaxOutputTokens) トークンです。
+            質問・回答・参照資料を履歴に保存し、本文はアプリログには記録しません。</div>
         <button class="btn btn-primary mt-3" @onclick="SendAsync"
                 disabled="@(isSending || isLoading || unavailable || pendingSave is not null)">
             @(isSending ? "処理中..." : "送信")
@@ -100,9 +137,12 @@
 @code {
     [Parameter] public Guid? ConversationId { get; set; }
     private readonly List<BedrockRagTurn> messages = [];
+    private readonly List<BedrockRagUsage> failedUsages = [];
+    // 保存失敗中も保持し、別タブの生成・保存が先に進むことを防ぐ。
+    private IDisposable? conversationLease;
     private string userMessage = "";
     private string? pageError;
-    private string? sessionId;
+    private BedrockRagHistoryWindow CurrentHistory => ChatService.ContextPolicy.SelectHistory(messages);
     private Guid? loadedId;
     private bool initialized, isLoading, isSending, unavailable;
     private CancellationTokenSource lifetime = new();
@@ -118,10 +158,11 @@
         lifetime.Dispose();
         lifetime = new();
         var token = lifetime.Token;
+        ReleaseConversation();
         messages.Clear();
+        failedUsages.Clear();
         userMessage = "";
         pageError = null;
-        sessionId = null;
         pendingSave = null;
         unavailable = false;
         isSending = false;
@@ -136,7 +177,7 @@
                 unavailable = true;
                 pageError = "指定した会話は見つからないか、保存期間を過ぎています。新規チャットを開始してください。";
             }
-            else { messages.AddRange(detail.Messages); sessionId = detail.SessionId; }
+            else { messages.AddRange(detail.Messages); }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception)
@@ -160,34 +201,43 @@
         var create = !ConversationId.HasValue;
         isSending = true;
         pageError = null;
+        IDisposable? acquiredLease = null;
         try
         {
-            // 存在しない・期限切れの履歴に対して課金対象の生成を行わない。
-            if (!create && await ConversationDao.GetAsync(id, token) is null)
+            // 別タブが処理中なら、履歴の取得や課金対象のAWS呼び出しを始めない。
+            conversationLease = acquiredLease = ConversationGate.TryAcquire(id);
+            if (conversationLease is null)
             {
-                unavailable = true;
-                pageError = "会話が削除済み、または保存期間を過ぎています。新規チャットを開始してください。";
+                pageError = "この会話は別の画面で送信中、または保存待ちです。そちらの処理を完了してから送信してください。AWSへは送信していません。";
                 return;
             }
-            if (!create && string.IsNullOrWhiteSpace(sessionId))
+            // 再開時はDBから最新の履歴を取得する。古いAWSセッションIDの有無や期限は使わない。
+            IReadOnlyList<BedrockRagTurn> history = messages.ToArray();
+            if (!create)
             {
-                unavailable = true;
-                pageError = "AWSの会話セッションを取得できません。新規チャットを開始してください。";
-                return;
+                var detail = await ConversationDao.GetAsync(id, token);
+                token.ThrowIfCancellationRequested();
+                if (detail is null)
+                {
+                    unavailable = true;
+                    pageError = "会話が削除済み、または保存期間を過ぎています。新規チャットを開始してください。";
+                    return;
+                }
+                history = detail.Messages;
+                messages.Clear();
+                messages.AddRange(history);
             }
-            var result = await ChatService.AskAsync(question, sessionId, token);
+            var result = await ChatService.AskAsync(question, history, token);
             token.ThrowIfCancellationRequested();
-            if (!result.IsSuccess) { pageError = result.ErrorMessage; return; }
-            messages.Add(new("user", question, []));
-            messages.Add(new("assistant", result.Answer!, result.Sources));
-            userMessage = "";
-            if (string.IsNullOrWhiteSpace(result.SessionId))
+            if (!result.IsSuccess)
             {
-                unavailable = true;
-                pageError = "回答は取得できましたが、AWSの会話セッションが返されませんでした。新規チャットを開始してください。この回答は履歴に保存されていません。";
+                pageError = result.ErrorMessage;
+                if (result.Usage is { } usage) failedUsages.Add(usage);
                 return;
             }
-            sessionId = result.SessionId;
+            messages.Add(new("user", question, []));
+            messages.Add(new("assistant", result.Answer!, result.Sources, result.Usage, result.Notice));
+            userMessage = "";
             pendingSave = new(id, Guid.NewGuid(), question, result, create);
             await SavePendingAsync(token);
         }
@@ -197,7 +247,16 @@
             if (!token.IsCancellationRequested)
                 pageError = pendingSave is null ? "送信処理に失敗しました。接続状況を確認してください。" : "会話を保存できませんでした。データベース接続を確認してください。";
         }
-        finally { if (!token.IsCancellationRequested) isSending = false; }
+        finally
+        {
+            if (token.IsCancellationRequested || pendingSave is null)
+            {
+                acquiredLease?.Dispose();
+                // 画面移動後に古い処理が終了しても、新しい送信の占有は解除しない。
+                if (ReferenceEquals(conversationLease, acquiredLease)) conversationLease = null;
+            }
+            if (!token.IsCancellationRequested) isSending = false;
+        }
     }
 
     private async Task RetrySaveAsync()
@@ -216,9 +275,10 @@
     {
         if (pendingSave is not { } pending) return;
         await ConversationDao.SaveExchangeAsync(pending.ConversationId, pending.ExchangeId,
-            pending.Question, pending.Result.Answer!, pending.Create, pending.Result.SessionId!, pending.Result.Sources, token);
+            pending.Question, pending.Result.Answer!, pending.Create, pending.Result.Sources, token, pending.Result.Usage, pending.Result.Notice);
         token.ThrowIfCancellationRequested();
         pendingSave = null;
+        ReleaseConversation();
         if (pending.Create)
         {
             // 保存直後の再読込を避け、回答と参照元を保持してURLだけを変更する。
@@ -229,8 +289,35 @@
     private async Task NewChat()
     {
         if (ConversationId.HasValue) Navigation.NavigateTo("/bedrock-rag");
-        else { initialized = false; await OnParametersSetAsync(); }
+        // URLが変わらない初回画面のリセットも、NavigationLockと同じ破棄確認を通す。
+        else if (await ConfirmDiscardPendingAsync()) { initialized = false; await OnParametersSetAsync(); }
     }
+
+    /// <summary>保存前の回答を破棄することが明示的に選ばれた場合だけ、内部の画面移動を許可する。</summary>
+    private async Task ConfirmInternalNavigationAsync(LocationChangingContext context)
+    {
+        if (!await ConfirmDiscardPendingAsync()) context.PreventNavigation();
+    }
+
+    private async Task<bool> ConfirmDiscardPendingAsync()
+    {
+        if (pendingSave is null) return true;
+        try
+        {
+            // キャンセルした場合は回答・保存再試行情報・会話の占有をそのまま保持する。
+            return await JavaScript.InvokeAsync<bool>("confirm", "履歴に保存できていない質問と回答があります。移動すると失われ、保存を再試行できなくなります。破棄して移動しますか？");
+        }
+        catch (JSDisconnectedException) { return false; }
+        catch (JSException) { return false; }
+        catch (OperationCanceledException) { return false; }
+    }
+
+    private void ReleaseConversation()
+    {
+        conversationLease?.Dispose();
+        conversationLease = null;
+    }
+
     private void OpenHistory() => Navigation.NavigateTo("/bedrock-rag-history");
-    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); ReleaseConversation(); }
 }

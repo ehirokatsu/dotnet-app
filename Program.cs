@@ -50,7 +50,20 @@ builder.Services.AddSingleton<Func<IAmazonBedrockAgentRuntime>>(serviceProvider 
         Timeout = TimeSpan.FromSeconds(60)
     });
 });
+// RAGの質問書き直し・回答生成にも、自動再送しない専用のConverseクライアントを使う。
+builder.Services.AddSingleton<Func<IAmazonBedrockRuntime>>(serviceProvider => () =>
+{
+    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+    return new AmazonBedrockRuntimeClient(new AmazonBedrockRuntimeConfig
+    {
+        RegionEndpoint = RegionEndpoint.GetBySystemName(configuration["Bedrock:Region"] ?? "ap-northeast-1"),
+        MaxErrorRetry = 0,
+        Timeout = TimeSpan.FromSeconds(60)
+    });
+});
 builder.Services.AddTransient<BedrockRagService>();
+// 全画面で共有し、同じ会話への同時送信を履歴の読み取り前に止める。
+builder.Services.AddSingleton<BedrockRagConversationGate>();
 
 // 原本管理は同じ実行プロファイルを使い、AWSクライアントは操作時に生成する。
 // S3：原本の一覧・保存・取得・削除を担当する。認証はSDKのプロファイル設定から取得する。

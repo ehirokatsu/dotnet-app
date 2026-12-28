@@ -5,7 +5,7 @@ using OMMS.Models;
 
 namespace OMMS.Db.dao;
 
-/// <summary>RAG専用の会話・参照元・AWSセッションを保存する。</summary>
+/// <summary>RAG専用の会話と参照元を保存する。AWSセッションには依存しない。</summary>
 public sealed class BedrockRagConversationDao(IConfiguration configuration, TimeProvider timeProvider)
 {
     public const int RetentionDays = 3;
@@ -25,9 +25,11 @@ public sealed class BedrockRagConversationDao(IConfiguration configuration, Time
                 conversation_id UUID NOT NULL REFERENCES bedrock_rag_conversations(id) ON DELETE CASCADE,
                 exchange_id UUID NOT NULL,
                 role VARCHAR(10) NOT NULL CHECK (role IN ('user', 'assistant')),
-                content TEXT NOT NULL, sources JSONB NOT NULL DEFAULT '[]'::jsonb, created_at TIMESTAMPTZ NOT NULL,
+                content TEXT NOT NULL, sources JSONB NOT NULL DEFAULT '[]'::jsonb, usage JSONB, notice TEXT, created_at TIMESTAMPTZ NOT NULL,
                 UNIQUE (conversation_id, exchange_id, role)
             );
+            ALTER TABLE bedrock_rag_messages ADD COLUMN IF NOT EXISTS usage JSONB;
+            ALTER TABLE bedrock_rag_messages ADD COLUMN IF NOT EXISTS notice TEXT;
             CREATE INDEX IF NOT EXISTS ix_bedrock_rag_updated ON bedrock_rag_conversations(updated_at DESC);
             CREATE INDEX IF NOT EXISTS ix_bedrock_rag_messages ON bedrock_rag_messages(conversation_id, id);
             """, connection);
@@ -67,10 +69,9 @@ public sealed class BedrockRagConversationDao(IConfiguration configuration, Time
         // 一覧情報と発言を同じスナップショットで取得する。
         await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
         BedrockConversation conversation;
-        string? sessionId;
         await using (var command = new NpgsqlCommand("""
             SELECT id, title, created_at, updated_at,
-                (SELECT COUNT(*)::int FROM bedrock_rag_messages WHERE conversation_id=@id), session_id
+                (SELECT COUNT(*)::int FROM bedrock_rag_messages WHERE conversation_id=@id)
             FROM bedrock_rag_conversations WHERE id=@id AND updated_at >= @cutoff
             """, connection, transaction))
         {
@@ -79,27 +80,27 @@ public sealed class BedrockRagConversationDao(IConfiguration configuration, Time
             await using var reader = await command.ExecuteReaderAsync(token);
             if (!await reader.ReadAsync(token)) return null;
             conversation = ReadConversation(reader);
-            sessionId = reader.IsDBNull(5) ? null : reader.GetString(5);
         }
         var messages = new List<BedrockRagTurn>();
         await using (var command = new NpgsqlCommand(
-            "SELECT role, content, sources::text FROM bedrock_rag_messages WHERE conversation_id=@id ORDER BY id", connection, transaction))
+            "SELECT role, content, sources::text, usage::text, notice FROM bedrock_rag_messages WHERE conversation_id=@id ORDER BY id", connection, transaction))
         {
             command.Parameters.AddWithValue("id", id);
             await using var reader = await command.ExecuteReaderAsync(token);
             while (await reader.ReadAsync(token)) messages.Add(new(reader.GetString(0), reader.GetString(1),
-                JsonSerializer.Deserialize<List<BedrockRagSource>>(reader.GetString(2)) ?? []));
+                JsonSerializer.Deserialize<List<BedrockRagSource>>(reader.GetString(2)) ?? [],
+                reader.IsDBNull(3) ? null : JsonSerializer.Deserialize<BedrockRagUsage>(reader.GetString(3)),
+                reader.IsDBNull(4) ? null : reader.GetString(4)));
         }
         await transaction.CommitAsync(token);
-        return new(conversation, messages, sessionId);
+        return new(conversation, messages);
     }
 
     /// <summary>質問と回答を原子的に保存。保存再試行でも同じ発言を重複登録しない。</summary>
     public async Task SaveExchangeAsync(Guid id, Guid exchangeId, string question, string answer,
-        bool create, string sessionId, IReadOnlyList<BedrockRagSource> sources, CancellationToken token = default)
+        bool create, IReadOnlyList<BedrockRagSource> sources, CancellationToken token = default,
+        BedrockRagUsage? usage = null, string? notice = null)
     {
-        if (string.IsNullOrWhiteSpace(sessionId) || sessionId.Length > 100)
-            throw new ArgumentException("AWSセッションIDが必要です。", nameof(sessionId));
         var now = timeProvider.GetUtcNow();
         await using var connection = await OpenAsync(token);
         await using var transaction = await connection.BeginTransactionAsync(token);
@@ -125,8 +126,8 @@ public sealed class BedrockRagConversationDao(IConfiguration configuration, Time
         foreach (var turn in new[] { new BedrockChatTurn("user", question), new BedrockChatTurn("assistant", answer) })
         {
             await using var insert = new NpgsqlCommand("""
-                INSERT INTO bedrock_rag_messages(conversation_id,exchange_id,role,content,sources,created_at)
-                VALUES(@id,@exchange,@role,@content,@sources::jsonb,@now)
+                INSERT INTO bedrock_rag_messages(conversation_id,exchange_id,role,content,sources,usage,notice,created_at)
+                VALUES(@id,@exchange,@role,@content,@sources::jsonb,@usage,@notice,@now)
                 ON CONFLICT(conversation_id,exchange_id,role) DO NOTHING
                 """, connection, transaction);
             insert.Parameters.AddWithValue("id", id);
@@ -135,13 +136,18 @@ public sealed class BedrockRagConversationDao(IConfiguration configuration, Time
             insert.Parameters.AddWithValue("content", turn.Text);
             insert.Parameters.AddWithValue("sources", JsonSerializer.Serialize(
                 turn.Role == "assistant" ? sources : Array.Empty<BedrockRagSource>()));
+            // 利用量と案内は回答にだけ付ける。画面再読込・初回URL遷移後も確認できるよう永続化する。
+            insert.Parameters.AddWithValue("usage", NpgsqlTypes.NpgsqlDbType.Jsonb,
+                turn.Role == "assistant" && usage is not null ? JsonSerializer.Serialize(usage) : DBNull.Value);
+            insert.Parameters.AddWithValue("notice", NpgsqlTypes.NpgsqlDbType.Text,
+                turn.Role == "assistant" && notice is not null ? notice : DBNull.Value);
             insert.Parameters.AddWithValue("now", now);
             await insert.ExecuteNonQueryAsync(token);
         }
+        // session_idは旧バージョンとのDB互換用に残すが、新規保存・再開では使わない。
         await using var update = new NpgsqlCommand(
-            "UPDATE bedrock_rag_conversations SET updated_at=@now, session_id=@session WHERE id=@id", connection, transaction);
+            "UPDATE bedrock_rag_conversations SET updated_at=@now, session_id=NULL WHERE id=@id", connection, transaction);
         update.Parameters.AddWithValue("id", id);
-        update.Parameters.AddWithValue("session", sessionId);
         update.Parameters.AddWithValue("now", now);
         await update.ExecuteNonQueryAsync(token);
         await transaction.CommitAsync(token);
