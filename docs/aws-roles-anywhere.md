@@ -1,5 +1,9 @@
 # OMMSのIAM Roles Anywhere認証
 
+## AWS設定と画面付き確認手順
+
+[AWS設定資料（Word）](aws-bedrock-settings.docx) と [閲覧用PDF](aws-bedrock-settings.pdf) に、通常チャット・RAGのモデル、Roles AnywhereとIAM権限、原本S3、Knowledge Base、埋め込みとS3 Vectorsの現行設定・確認手順・画面写真をまとめています。2026年12月29日にAWSコンソールと読み取りAPIで確認し、実装基準は `416965c` です。[Markdown版](aws-bedrock-settings.md) と [設定値・ポリシー・画面写真](aws-bedrock-settings/) も同梱しています。
+
 ## 認証シーケンスの解説資料
 
 [OMMSのAWS認証設計（PowerPoint）](aws-authentication-sequence.pptx) に、全体のシーケンス図、AWS・Mac・OMMSの担当範囲、対応するコード、一時認証情報の更新、障害時の確認方法をまとめています。実装基準はコミット `aae220c` です。補足説明と出典は各スライドのノートに記載しています。
@@ -62,7 +66,7 @@ OMMS実行ロールにはIAM管理権限を付与していません。RAG参照�
 現在のRAGは `Retrieve` と `Converse`（`InvokeModel` 権限）を使用し、AWSの会話セッションには依存しません。旧方式の `RetrieveAndGenerate` 権限は現在の処理では使用しません。
 
 `bedrock:RetrieveAndGenerate` 自体はリソースレベルの制限に対応していないため `Resource: "*"` と東京リージョン条件を指定し、`bedrock:Retrieve` とモデル実行権限を対象リソースに限定しています。
-RAGは生成前に推論プロファイル情報を取得するため、使用中のGLOBALプロファイルに対する `bedrock:GetInferenceProfile` も許可しています。
+使用中のGLOBALプロファイルを確認するための `bedrock:GetInferenceProfile` 許可も残しています。現行のRAGサービスは生成前にこのAPIを明示的には呼び出しません。
 モデルやKBを変更する場合は、管理者が権限ポリシーも更新する必要があります。
 
 ## 証明書の有効期限

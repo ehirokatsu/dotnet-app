@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980">
+<rect width="1600" height="980" fill="white"/>
+<rect x="16" y="12" width="394" height="950" rx="16" fill="#f8fafc" stroke="#bdc9d3" stroke-width="2"/>
+<rect x="630" y="12" width="950" height="950" rx="16" fill="#fbfcfe" stroke="#bdc9d3" stroke-width="2"/>
+<text x="45" y="54" font-family="Arial Unicode MS, sans-serif" font-size="28" fill="#172b42" text-anchor="start">Mac mini</text>
+<text x="654" y="54" font-family="Arial Unicode MS, sans-serif" font-size="28" fill="#172b42" text-anchor="start">AWS（274501002328）</text>
+<text x="1320" y="49" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#607181" text-anchor="middle">API接続先：東京 ap-northeast-1</text>
+<rect x="60" y="80" width="300" height="135" rx="12" fill="#f1ebf8" stroke="#6e48a0" stroke-width="2"/>
+<text x="210.0" y="115" font-family="Arial Unicode MS, sans-serif" font-size="25" fill="#6e48a0" text-anchor="middle" font-weight="bold">認証ヘルパー</text>
+<text x="210.0" y="143" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">aws_signing_helper</text>
+<text x="210.0" y="167" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">証明書＋秘密鍵はMacで保持</text>
+<rect x="650" y="80" width="370" height="145" rx="12" fill="#f1ebf8" stroke="#6e48a0" stroke-width="2"/>
+<text x="835.0" y="115" font-family="Arial Unicode MS, sans-serif" font-size="25" fill="#6e48a0" text-anchor="middle" font-weight="bold">IAM Roles Anywhere</text>
+<text x="835.0" y="144" font-family="Arial Unicode MS, sans-serif" font-size="20" fill="#172b42" text-anchor="middle">信頼アンカー：CA公開証明書</text>
+<text x="835.0" y="169" font-family="Arial Unicode MS, sans-serif" font-size="20" fill="#172b42" text-anchor="middle">プロファイル：許可するロール</text>
+<rect x="1160" y="80" width="350" height="145" rx="12" fill="#f1ebf8" stroke="#6e48a0" stroke-width="2"/>
+<text x="1335.0" y="115" font-family="Arial Unicode MS, sans-serif" font-size="25" fill="#6e48a0" text-anchor="middle" font-weight="bold">OMMS実行ロール</text>
+<text x="1335.0" y="143" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">OMMSRolesAnywhereRuntime</text>
+<text x="1335.0" y="167" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">信頼条件・AWS操作の許可</text>
+<polyline points="360,115 650,115" fill="none" stroke="#6e48a0" stroke-width="3"/>
+<polygon points="650.00,115.00 639.00,110.00 639.00,120.00" fill="#6e48a0"/>
+<text x="505" y="102" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#6e48a0" text-anchor="middle">公開証明書・署名・各ARN</text>
+<polyline points="650,184 360,184" fill="none" stroke="#6e48a0" stroke-width="3"/>
+<polygon points="360.00,184.00 371.00,189.00 371.00,179.00" fill="#6e48a0"/>
+<text x="505" y="169" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#6e48a0" text-anchor="middle">一時認証情報（期限1時間）</text>
+<polyline points="1020,144 1160,144" fill="none" stroke="#607181" stroke-width="3" stroke-dasharray="10 8"/>
+<polygon points="1160.00,144.00 1149.00,139.00 1149.00,149.00" fill="#607181"/>
+<text x="1090" y="125" font-family="Arial Unicode MS, sans-serif" font-size="17" fill="#607181" text-anchor="middle">引受を許可</text>
+<text x="1090" y="261" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#6e48a0" text-anchor="middle">以降のAWS APIは一時認証情報で署名し、実行ロールの権限で制御</text>
+<polyline points="120,215 37,215 37,400 60,400" fill="none" stroke="#6e48a0" stroke-width="2"/>
+<polygon points="60.00,400.00 49.00,395.00 49.00,405.00" fill="#6e48a0"/>
+<polygon points="120.00,215.00 109.00,210.00 109.00,220.00" fill="#6e48a0"/>
+<text x="225" y="252" font-family="Arial Unicode MS, sans-serif" font-size="17" fill="#6e48a0" text-anchor="middle">SDKがヘルパーを呼出し・自動再取得</text>
+<rect x="60" y="282" width="300" height="65" rx="12" fill="#ffffff" stroke="#607181" stroke-width="2"/>
+<text x="210.0" y="314" font-family="Arial Unicode MS, sans-serif" font-size="22" fill="#607181" text-anchor="middle" font-weight="bold">ブラウザー（OMMS画面）</text>
+<rect x="45" y="390" width="350" height="480" rx="12" fill="#ffffff" stroke="#61778c" stroke-width="2"/>
+<text x="220" y="373" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#172b42" text-anchor="middle">質問・資料  ⇄  回答・参照元</text>
+<polyline points="220,347 220,390" fill="none" stroke="#607181" stroke-width="2"/>
+<polygon points="220.00,390.00 225.00,379.00 215.00,379.00" fill="#607181"/>
+<polygon points="220.00,347.00 215.00,358.00 225.00,358.00" fill="#607181"/>
+<text x="220" y="420" font-family="Arial Unicode MS, sans-serif" font-size="25" fill="#172b42" text-anchor="middle" font-weight="bold">OMMS</text>
+<rect x="65" y="430" width="310" height="60" rx="12" fill="#eaf3fb" stroke="#256599" stroke-width="2"/>
+<text x="220.0" y="464" font-family="Arial Unicode MS, sans-serif" font-size="24" fill="#256599" text-anchor="middle" font-weight="bold">通常チャット</text>
+<rect x="65" y="530" width="310" height="195" rx="12" fill="#ecf7f1" stroke="#26785e" stroke-width="2"/>
+<text x="220.0" y="564" font-family="Arial Unicode MS, sans-serif" font-size="24" fill="#26785e" text-anchor="middle" font-weight="bold">RAGチャット</text>
+<text x="220.0" y="593" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">① 検索質問を書き直す</text>
+<text x="220.0" y="617" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">② KBを検索する</text>
+<text x="220.0" y="641" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">③ 抜粋を使って回答する</text>
+<text x="220.0" y="665" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">①は追質問のみ</text>
+<rect x="65" y="790" width="310" height="65" rx="12" fill="#fff4e6" stroke="#a66316" stroke-width="2"/>
+<text x="220.0" y="823" font-family="Arial Unicode MS, sans-serif" font-size="23" fill="#a66316" text-anchor="middle" font-weight="bold">RAG参照資料の管理</text>
+<rect x="60" y="900" width="300" height="68" rx="12" fill="#ffffff" stroke="#607181" stroke-width="2"/>
+<text x="210.0" y="931" font-family="Arial Unicode MS, sans-serif" font-size="21" fill="#607181" text-anchor="middle" font-weight="bold">会話履歴DB（OMMS側）</text>
+<text x="210.0" y="961" font-family="Arial Unicode MS, sans-serif" font-size="17" fill="#172b42" text-anchor="middle">質問・回答・参照元を保存</text>
+<polyline points="220,870 220,900" fill="none" stroke="#607181" stroke-width="2"/>
+<polygon points="220.00,900.00 225.00,889.00 215.00,889.00" fill="#607181"/>
+<polygon points="220.00,870.00 215.00,881.00 225.00,881.00" fill="#607181"/>
+<rect x="650" y="415" width="370" height="85" rx="12" fill="#eaf3fb" stroke="#256599" stroke-width="2"/>
+<text x="835.0" y="449" font-family="Arial Unicode MS, sans-serif" font-size="24" fill="#256599" text-anchor="middle" font-weight="bold">Bedrock：JP Nova 2 Lite</text>
+<text x="835.0" y="479" font-family="Arial Unicode MS, sans-serif" font-size="20" fill="#172b42" text-anchor="middle">通常チャットの生成（東京・大阪）</text>
+<polyline points="375,460 650,460" fill="none" stroke="#256599" stroke-width="3"/>
+<polygon points="650.00,460.00 639.00,455.00 639.00,465.00" fill="#256599"/>
+<polygon points="375.00,460.00 386.00,465.00 386.00,455.00" fill="#256599"/>
+<text x="510" y="444" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#256599" text-anchor="middle">質問・会話履歴（Converse）</text>
+<text x="510" y="496" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#256599" text-anchor="middle">回答・トークン利用量</text>
+<rect x="650" y="540" width="370" height="85" rx="12" fill="#eaf3fb" stroke="#256599" stroke-width="2"/>
+<text x="835.0" y="572" font-family="Arial Unicode MS, sans-serif" font-size="22" fill="#256599" text-anchor="middle" font-weight="bold">Bedrock：GLOBAL Nova 2 Lite</text>
+<text x="835.0" y="604" font-family="Arial Unicode MS, sans-serif" font-size="20" fill="#172b42" text-anchor="middle">Converseで検索質問・回答を生成</text>
+<polyline points="375,580 650,580" fill="none" stroke="#256599" stroke-width="3"/>
+<polygon points="650.00,580.00 639.00,575.00 639.00,585.00" fill="#256599"/>
+<polygon points="375.00,580.00 386.00,585.00 386.00,575.00" fill="#256599"/>
+<text x="510" y="542.5" font-family="Arial Unicode MS, sans-serif" font-size="16.5" fill="#26785e" text-anchor="middle">① 質問・履歴から検索質問を作成</text>
+<text x="510" y="567.5" font-family="Arial Unicode MS, sans-serif" font-size="16.5" fill="#26785e" text-anchor="middle">③ 質問・履歴・今回の抜粋を送信</text>
+<text x="510" y="615" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#256599" text-anchor="middle">検索質問／回答・利用量</text>
+<rect x="650" y="660" width="370" height="115" rx="12" fill="#ecf7f1" stroke="#26785e" stroke-width="2"/>
+<text x="835.0" y="694" font-family="Arial Unicode MS, sans-serif" font-size="24" fill="#26785e" text-anchor="middle" font-weight="bold">Bedrock Knowledge Base</text>
+<text x="835.0" y="723" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">omms-rag-poc（H8NYQHXGSO）</text>
+<text x="835.0" y="747" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">文書解析・分割／検索の制御</text>
+<polyline points="375,705 650,705" fill="none" stroke="#26785e" stroke-width="3"/>
+<polygon points="650.00,705.00 639.00,700.00 639.00,710.00" fill="#26785e"/>
+<polygon points="375.00,705.00 386.00,710.00 386.00,700.00" fill="#26785e"/>
+<text x="510" y="683" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#26785e" text-anchor="middle">② 検索質問（Retrieve）</text>
+<text x="510" y="743" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#26785e" text-anchor="middle">検索結果：抜粋・S3 URI</text>
+<rect x="1160" y="660" width="350" height="100" rx="12" fill="#ecf7f1" stroke="#26785e" stroke-width="2"/>
+<text x="1335.0" y="691" font-family="Arial Unicode MS, sans-serif" font-size="21" fill="#26785e" text-anchor="middle" font-weight="bold">Titan Text Embeddings v2</text>
+<text x="1335.0" y="722" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#172b42" text-anchor="middle">テキスト → 1024次元の数値表現</text>
+<polyline points="1020,710 1160,710" fill="none" stroke="#26785e" stroke-width="2"/>
+<polygon points="1160.00,710.00 1149.00,705.00 1149.00,715.00" fill="#26785e"/>
+<polygon points="1020.00,710.00 1031.00,715.00 1031.00,705.00" fill="#26785e"/>
+<text x="1090" y="689" font-family="Arial Unicode MS, sans-serif" font-size="16" fill="#26785e" text-anchor="middle">テキスト</text>
+<text x="1090" y="740" font-family="Arial Unicode MS, sans-serif" font-size="16" fill="#26785e" text-anchor="middle">埋め込み</text>
+<rect x="1160" y="840" width="350" height="100" rx="12" fill="#ecf7f1" stroke="#26785e" stroke-width="2"/>
+<text x="1335.0" y="874" font-family="Arial Unicode MS, sans-serif" font-size="24" fill="#26785e" text-anchor="middle" font-weight="bold">Amazon S3 Vectors</text>
+<text x="1335.0" y="903" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">ベクトル＋抜粋・メタデータ</text>
+<text x="1335.0" y="927" font-family="Arial Unicode MS, sans-serif" font-size="19" fill="#172b42" text-anchor="middle">類似検索用の索引</text>
+<polyline points="1020,750 1090,750 1090,885 1160,885" fill="none" stroke="#26785e" stroke-width="2"/>
+<polygon points="1160.00,885.00 1149.00,880.00 1149.00,890.00" fill="#26785e"/>
+<polygon points="1020.00,750.00 1031.00,755.00 1031.00,745.00" fill="#26785e"/>
+<text x="1328" y="818" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#26785e" text-anchor="middle">KBが格納・検索し、結果を受け取る</text>
+<rect x="650" y="840" width="370" height="100" rx="12" fill="#fff4e6" stroke="#a66316" stroke-width="2"/>
+<text x="835.0" y="874" font-family="Arial Unicode MS, sans-serif" font-size="24" fill="#a66316" text-anchor="middle" font-weight="bold">Amazon S3：原本</text>
+<text x="835.0" y="902" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#172b42" text-anchor="middle">omms-rag-poc-274501002328-apne1</text>
+<text x="835.0" y="925" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#172b42" text-anchor="middle">documents/ にファイルを保存</text>
+<polyline points="835,840 835,775" fill="none" stroke="#a66316" stroke-width="2"/>
+<polygon points="835.00,775.00 830.00,786.00 840.00,786.00" fill="#a66316"/>
+<text x="868" y="804" font-family="Arial Unicode MS, sans-serif" font-size="17" fill="#a66316" text-anchor="start">原本を読み取り</text>
+<text x="868" y="827" font-family="Arial Unicode MS, sans-serif" font-size="17" fill="#a66316" text-anchor="start">解析・分割へ</text>
+<polyline points="375,830 600,830 600,890 650,890" fill="none" stroke="#a66316" stroke-width="2"/>
+<polygon points="650.00,890.00 639.00,885.00 639.00,895.00" fill="#a66316"/>
+<polygon points="375.00,830.00 386.00,835.00 386.00,825.00" fill="#a66316"/>
+<text x="500" y="814.5" font-family="Arial Unicode MS, sans-serif" font-size="16.5" fill="#a66316" text-anchor="middle">原本の追加・一覧・閲覧・削除</text>
+<text x="488" y="912" font-family="Arial Unicode MS, sans-serif" font-size="17" fill="#a66316" text-anchor="middle">原本ファイル／一覧</text>
+<polyline points="395,825 445,825 445,766 650,766" fill="none" stroke="#a66316" stroke-width="2"/>
+<polygon points="650.00,766.00 639.00,761.00 639.00,771.00" fill="#a66316"/>
+<text x="510" y="766" font-family="Arial Unicode MS, sans-serif" font-size="16" fill="#a66316" text-anchor="middle">同期開始・状態確認</text>
+<rect x="1160" y="420" width="350" height="125" rx="12" fill="#f1f4f7" stroke="#607181" stroke-width="2"/>
+<text x="1335.0" y="454" font-family="Arial Unicode MS, sans-serif" font-size="24" fill="#607181" text-anchor="middle" font-weight="bold">KB用サービスロール</text>
+<text x="1335.0" y="482" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#172b42" text-anchor="middle">Bedrockがこのロールを引受</text>
+<text x="1335.0" y="505" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#172b42" text-anchor="middle">S3原本読取／Titan利用</text>
+<text x="1335.0" y="528" font-family="Arial Unicode MS, sans-serif" font-size="18" fill="#172b42" text-anchor="middle">S3 Vectorsの読み書きを許可</text>
+<polyline points="1160,520 1105,520 1105,636 1000,636 1000,660" fill="none" stroke="#607181" stroke-width="2" stroke-dasharray="10 8"/>
+<polygon points="1000.00,660.00 1005.00,649.00 995.00,649.00" fill="#607181"/>
+<text x="1305" y="585" font-family="Arial Unicode MS, sans-serif" font-size="17" fill="#607181" text-anchor="middle">破線：信頼関係・操作権限</text>
+<text x="1305" y="609.5" font-family="Arial Unicode MS, sans-serif" font-size="16.5" fill="#256599" text-anchor="middle">GLOBAL推論は日本国内に限定されない</text>
+</svg>

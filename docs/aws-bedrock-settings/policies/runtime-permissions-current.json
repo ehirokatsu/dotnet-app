@@ -1,0 +1,97 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InvokeConfiguredProfiles",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:ap-northeast-1:274501002328:inference-profile/jp.amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:ap-northeast-1:274501002328:inference-profile/global.amazon.nova-2-lite-v1:0"
+      ]
+    },
+    {
+      "Sid": "InvokeNovaThroughConfiguredProfiles",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:ap-northeast-1::foundation-model/amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:ap-northeast-3::foundation-model/amazon.nova-2-lite-v1:0",
+        "arn:aws:bedrock:::foundation-model/amazon.nova-2-lite-v1:0"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "bedrock:InferenceProfileArn": [
+            "arn:aws:bedrock:ap-northeast-1:274501002328:inference-profile/jp.amazon.nova-2-lite-v1:0",
+            "arn:aws:bedrock:ap-northeast-1:274501002328:inference-profile/global.amazon.nova-2-lite-v1:0"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "RetrieveOMMSKnowledgeBase",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:Retrieve"
+      ],
+      "Resource": "arn:aws:bedrock:ap-northeast-1:274501002328:knowledge-base/H8NYQHXGSO"
+    },
+    {
+      "Sid": "GenerateKnowledgeBaseAnswer",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:RetrieveAndGenerate"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-northeast-1"
+        }
+      }
+    },
+    {
+      "Sid": "ReadRagInferenceProfile",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:GetInferenceProfile"
+      ],
+      "Resource": "arn:aws:bedrock:ap-northeast-1:274501002328:inference-profile/global.amazon.nova-2-lite-v1:0"
+    },
+    {
+      "Sid": "ListRagSourceDocuments",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::omms-rag-poc-274501002328-apne1",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": "documents/*"
+        }
+      }
+    },
+    {
+      "Sid": "ManageRagSourceDocuments",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:aws:s3:::omms-rag-poc-274501002328-apne1/documents/*"
+    },
+    {
+      "Sid": "SyncRagSourceDocuments",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:GetDataSource",
+        "bedrock:ListIngestionJobs",
+        "bedrock:GetIngestionJob",
+        "bedrock:StartIngestionJob"
+      ],
+      "Resource": "arn:aws:bedrock:ap-northeast-1:274501002328:knowledge-base/H8NYQHXGSO"
+    }
+  ]
+}

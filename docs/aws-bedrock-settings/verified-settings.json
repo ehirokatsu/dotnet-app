@@ -1,0 +1,66 @@
+{
+  "observedOn": "2026-12-29",
+  "timezone": "Asia/Tokyo",
+  "sourceCommit": "416965c",
+  "account": "274501002328",
+  "region": "ap-northeast-1",
+  "runtimeIdentity": "arn:aws:iam::274501002328:role/OMMSRolesAnywhereRuntime",
+  "dataSource": {
+    "knowledgeBaseId": "H8NYQHXGSO",
+    "dataSourceId": "CFX3UIJIFK",
+    "name": "omms-rag-documents",
+    "status": "AVAILABLE",
+    "dataSourceConfiguration": {
+      "type": "S3",
+      "s3Configuration": {
+        "bucketArn": "arn:aws:s3:::omms-rag-poc-274501002328-apne1",
+        "inclusionPrefixes": [
+          "documents/"
+        ]
+      }
+    },
+    "vectorIngestionConfiguration": {},
+    "dataDeletionPolicy": "DELETE"
+  },
+  "inference": {
+    "chat": "arn:aws:bedrock:ap-northeast-1:274501002328:inference-profile/jp.amazon.nova-2-lite-v1:0",
+    "rag": "arn:aws:bedrock:ap-northeast-1:274501002328:inference-profile/global.amazon.nova-2-lite-v1:0",
+    "embedding": "arn:aws:bedrock:ap-northeast-1::foundation-model/amazon.titan-embed-text-v2:0"
+  },
+  "vectorIndex": {
+    "arn": "arn:aws:s3vectors:ap-northeast-1:274501002328:bucket/bedrock-knowledge-base-xe9fz7/index/bedrock-knowledge-base-default-index",
+    "dimensions": 1024,
+    "metric": "EUCLIDEAN",
+    "advancedIndexMode": "ENABLED",
+    "nonFilterableMetadataKeys": [
+      "AMAZON_BEDROCK_TEXT",
+      "AMAZON_BEDROCK_METADATA"
+    ],
+    "fullTextMetadataKeys": [],
+    "encryption": "SSE-S3"
+  },
+  "certificate": {
+    "subject": "O=OMMS, CN=omms-mac-mini",
+    "issuer": "O=OMMS, CN=OMMS Local Root CA",
+    "validUntil": "2027-12-26T17:44:54+09:00"
+  },
+  "verification": {
+    "console": "Current screens captured",
+    "cliRuntime": "Roles Anywhere STS, GetDataSource, GetInferenceProfile succeeded",
+    "cliManagement": "Session expired; configuration read from authenticated console",
+    "changesApplied": false
+  },
+  "consoleLinks": {
+    "knowledgeBase": "https://ap-northeast-1.console.aws.amazon.com/bedrock-runtime/knowledge-bases/omms-rag-poc/H8NYQHXGSO",
+    "rolesAnywhereProfile": "https://ap-northeast-1.console.aws.amazon.com/rolesanywhere/home/profiles/03f2579d-d84f-4dde-9059-84066b57437b?region=ap-northeast-1",
+    "runtimeRole": "https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/roles/details/OMMSRolesAnywhereRuntime?section=trust_relationships",
+    "knowledgeBaseRole": "https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/roles/details/AmazonBedrockExecutionRoleForKnowledgeBase_OMMSPoC?section=permissions",
+    "jpProfile": "https://ap-northeast-1.console.aws.amazon.com/bedrock/home?region=ap-northeast-1#/inference-profiles/jp.amazon.nova-2-lite-v1:0",
+    "vectorIndex": "https://ap-northeast-1.console.aws.amazon.com/s3/vectors/bucket/bedrock-knowledge-base-xe9fz7/index/bedrock-knowledge-base-default-index?region=ap-northeast-1",
+    "anchor": "https://ap-northeast-1.console.aws.amazon.com/rolesanywhere/home/trustanchors/a95cf665-61ec-4308-b2ac-96930e4a1712?region=ap-northeast-1",
+    "source": "https://ap-northeast-1.console.aws.amazon.com/s3/buckets/omms-rag-poc-274501002328-apne1?region=ap-northeast-1&prefix=documents/",
+    "sourceSettings": "https://ap-northeast-1.console.aws.amazon.com/bedrock-runtime/knowledge-bases/omms-rag-poc/H8NYQHXGSO/omms-rag-documents/CFX3UIJIFK",
+    "globalProfile": "https://ap-northeast-1.console.aws.amazon.com/bedrock/home?region=ap-northeast-1#/inference-profiles/global.amazon.nova-2-lite-v1:0",
+    "runtimePermissions": "https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/roles/details/OMMSRolesAnywhereRuntime?section=permissions"
+  }
+}

@@ -1,0 +1,185 @@
+[
+  {
+    "figure": "A01",
+    "file": "16-jp-inference-profile.jpg",
+    "files": [
+      "16-jp-inference-profile.jpg"
+    ],
+    "title": "通常チャット用 JP推論プロファイル",
+    "section": "2.1",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/bedrock/home?region=ap-northeast-1#/inference-profiles/jp.amazon.nova-2-lite-v1:0",
+    "consoleBreadcrumb": "AWSコンソール → Amazon Bedrock（東京） → 従来のコンソール → 推論プロファイル → システム定義 → JP Amazon Nova 2 Lite",
+    "explanation": "JP Amazon Nova 2 Lite、ID jp.amazon.nova-2-lite-v1:0、送信先が東京・大阪であることを確認する。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A02",
+    "file": "14-global-inference-profile.jpg",
+    "files": [
+      "14-global-inference-profile.jpg"
+    ],
+    "title": "RAG回答用 GLOBAL推論プロファイル",
+    "section": "2.2",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/bedrock/home?region=ap-northeast-1#/inference-profiles/global.amazon.nova-2-lite-v1:0",
+    "consoleBreadcrumb": "AWSコンソール → Amazon Bedrock（東京） → 従来のコンソール → 推論プロファイル → システム定義 → GLOBAL Amazon Nova 2 Lite",
+    "explanation": "GLOBAL Amazon Nova 2 Lite、ID global.amazon.nova-2-lite-v1:0、送信先が商用AWSリージョンであることを確認する。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A03",
+    "file": "08-trust-anchor.jpg",
+    "files": [
+      "08-trust-anchor.jpg"
+    ],
+    "title": "信頼アンカー OMMS-MacMini-CA",
+    "section": "3.1",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/rolesanywhere/home/trustanchors/a95cf665-61ec-4308-b2ac-96930e4a1712?region=ap-northeast-1",
+    "consoleBreadcrumb": "AWSコンソール → IAM → ロール → ロール（任意の場所） → 信頼アンカー → OMMS-MacMini-CA（東京）",
+    "explanation": "Certificate bundleを使用し、信頼アンカーが有効であることを確認する。登録対象はCAの公開証明書である。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A04",
+    "file": "04-roles-anywhere-profile.jpg",
+    "files": [
+      "04-roles-anywhere-profile.jpg"
+    ],
+    "title": "Roles Anywhereプロファイル",
+    "section": "3.2",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/rolesanywhere/home/profiles/03f2579d-d84f-4dde-9059-84066b57437b?region=ap-northeast-1",
+    "consoleBreadcrumb": "AWSコンソール → IAM → ロール → ロール（任意の場所） → プロファイル → OMMS-MacMini-Runtime（東京）",
+    "explanation": "OMMS-MacMini-Runtimeが有効、最大セッション時間が1 hour、対象ロールがOMMSRolesAnywhereRuntimeであることを確認する。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A05",
+    "file": "06-runtime-policy.jpg",
+    "files": [
+      "06-runtime-policy.jpg"
+    ],
+    "title": "OMMS実行ロールの許可ポリシー",
+    "section": "3.3",
+    "url": "https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/roles/details/OMMSRolesAnywhereRuntime?section=permissions",
+    "consoleBreadcrumb": "AWSコンソール → IAM（グローバル） → ロール → OMMSRolesAnywhereRuntime → 許可 → OMMSBedrockRuntimeを展開",
+    "explanation": "OMMSRolesAnywhereRuntimeにインラインポリシーOMMSBedrockRuntimeが設定されていることを確認する。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A06",
+    "file": "07-runtime-trust.jpg",
+    "files": [
+      "07-runtime-trust.jpg"
+    ],
+    "title": "実行ロールの信頼関係",
+    "section": "3.3",
+    "url": "https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/roles/details/OMMSRolesAnywhereRuntime?section=trust_relationships",
+    "consoleBreadcrumb": "AWSコンソール → IAM（グローバル） → ロール → OMMSRolesAnywhereRuntime → 信頼関係",
+    "explanation": "rolesanywhere.amazonaws.comを信頼し、Subject CN・Issuer CN・アカウント・信頼アンカーARNで制限する。全文は添付JSONに保存している。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A07",
+    "file": "09-source-s3.jpg",
+    "files": [
+      "09-source-s3.jpg"
+    ],
+    "title": "S3原本の保存場所 documents/",
+    "section": "4.1",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/s3/buckets/omms-rag-poc-274501002328-apne1?region=ap-northeast-1&prefix=documents/",
+    "consoleBreadcrumb": "AWSコンソール → Amazon S3（東京） → 汎用バケット → omms-rag-poc-274501002328-apne1 → オブジェクト → documents/",
+    "explanation": "documents/配下を原本置き場として使う。UUIDフォルダーはOMMSが同名原本を上書きせずに保存するための構成である。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A08",
+    "file": "11-s3-permissions.jpg",
+    "files": [
+      "11-s3-permissions.jpg"
+    ],
+    "title": "S3のパブリックアクセス遮断",
+    "section": "4.2",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/s3/buckets/omms-rag-poc-274501002328-apne1?region=ap-northeast-1&prefix=documents/",
+    "consoleBreadcrumb": "AWSコンソール → Amazon S3（東京） → 汎用バケット → omms-rag-poc-274501002328-apne1 → アクセス許可 → ブロックパブリックアクセス（バケット設定）",
+    "explanation": "パブリックアクセスをすべてブロックがオンであることを確認する。原本をインターネットへ公開する構成ではない。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A09",
+    "file": "15-s3-encryption.jpg",
+    "files": [
+      "15-s3-encryption.jpg"
+    ],
+    "title": "S3原本のデフォルト暗号化",
+    "section": "4.2",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/s3/buckets/omms-rag-poc-274501002328-apne1?region=ap-northeast-1&prefix=documents/",
+    "consoleBreadcrumb": "AWSコンソール → Amazon S3（東京） → 汎用バケット → omms-rag-poc-274501002328-apne1 → プロパティ → デフォルトの暗号化",
+    "explanation": "暗号化タイプはSSE-S3。画面のバケットキー「有効」はKMSを使用する場合の設定であり、暗号化タイプがSSE-KMSという意味ではない。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A10",
+    "file": "01-knowledge-base.jpg",
+    "files": [
+      "01-knowledge-base.jpg"
+    ],
+    "title": "Bedrock Knowledge Baseの概要",
+    "section": "5.1",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/bedrock-runtime/knowledge-bases/omms-rag-poc/H8NYQHXGSO",
+    "consoleBreadcrumb": "AWSコンソール → Amazon Bedrock（東京） → ナレッジベース → omms-rag-poc → ナレッジベース（KB）の概要",
+    "explanation": "ナレッジベースomms-rag-poc、ID H8NYQHXGSO、サービスロールとS3データソースの対応を確認する。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A11",
+    "file": "03-data-source-settings.jpg",
+    "files": [
+      "03-data-source-settings.jpg"
+    ],
+    "title": "S3データソースの接続先",
+    "section": "5.2",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/bedrock-runtime/knowledge-bases/omms-rag-poc/H8NYQHXGSO/omms-rag-documents/CFX3UIJIFK",
+    "consoleBreadcrumb": "AWSコンソール → Amazon Bedrock（東京） → ナレッジベース → omms-rag-poc → データソース → omms-rag-documents → 編集（データソースを編集）",
+    "explanation": "S3 URIが対象バケットのdocuments/であることを確認する。編集画面を閲覧しただけで、送信による変更は実行していない。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A12",
+    "file": "13-embedding-vector-store.jpg",
+    "files": [
+      "13-embedding-vector-store.jpg"
+    ],
+    "title": "検索用の埋め込みモデル",
+    "section": "5.1",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/bedrock-runtime/knowledge-bases/omms-rag-poc/H8NYQHXGSO",
+    "consoleBreadcrumb": "AWSコンソール → Amazon Bedrock（東京） → ナレッジベース → omms-rag-poc → 埋め込みモデル",
+    "explanation": "Titan Text Embeddings v2、浮動小数点ベクトル埋め込み、1024次元を確認する。Nova 2 Liteとは用途が異なる。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A13",
+    "file": "18-vector-metadata.jpg",
+    "files": [
+      "17-vector-index.jpg",
+      "18-vector-metadata.jpg"
+    ],
+    "title": "S3 Vectorsの索引とメタデータ",
+    "section": "5.3",
+    "url": "https://ap-northeast-1.console.aws.amazon.com/s3/vectors/bucket/bedrock-knowledge-base-xe9fz7/index/bedrock-knowledge-base-default-index?region=ap-northeast-1",
+    "consoleBreadcrumb": "AWSコンソール → Amazon S3（東京） → ベクトルバケット → bedrock-knowledge-base-xe9fz7 → bedrock-knowledge-base-default-index → メタデータの設定",
+    "explanation": "索引は1024次元・ユークリッド距離。AMAZON_BEDROCK_TEXTとAMAZON_BEDROCK_METADATAはフィルタリング不可能なメタデータとして保持される。",
+    "observedOn": "2026-12-29"
+  },
+  {
+    "figure": "A14",
+    "file": "10-kb-role.jpg",
+    "files": [
+      "10-kb-role.jpg"
+    ],
+    "title": "Knowledge Base専用サービスロール",
+    "section": "5.4",
+    "url": "https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/roles/details/AmazonBedrockExecutionRoleForKnowledgeBase_OMMSPoC?section=permissions",
+    "consoleBreadcrumb": "AWSコンソール → IAM（グローバル） → ロール → AmazonBedrockExecutionRoleForKnowledgeBase_OMMSPoC → 許可",
+    "explanation": "Bedrockが引き受けるサービスロールに、埋め込みモデル・S3読み取り・S3 Vectors操作の3ポリシーが付いていることを確認する。",
+    "observedOn": "2026-12-29"
+  }
+]

@@ -1,0 +1,26 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "rolesanywhere.amazonaws.com"
+      },
+      "Action": [
+        "sts:AssumeRole",
+        "sts:TagSession",
+        "sts:SetSourceIdentity"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:PrincipalTag/x509Subject/CN": "omms-mac-mini",
+          "aws:PrincipalTag/x509Issuer/CN": "OMMS Local Root CA",
+          "aws:SourceAccount": "274501002328"
+        },
+        "ArnEquals": {
+          "aws:SourceArn": "arn:aws:rolesanywhere:ap-northeast-1:274501002328:trust-anchor/a95cf665-61ec-4308-b2ac-96930e4a1712"
+        }
+      }
+    }
+  ]
+}
